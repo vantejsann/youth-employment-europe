@@ -1,0 +1,2594 @@
+---
+title: "Tasas de empleo juvenil por sexo, edad y NUTS 2"
+author: "Vanessa Tejera Santos" 
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    css: estilos.css
+    number_sections: true
+    theme: null
+---
+
+```{=html}
+<!--
+# TRUCOS ÚTILES AL EDITAR UN FICHERO Rmarkdown: 
+(1) TECLAS: CTRL-MAY-1 : EDICIÓN DE CÓDIGO OCUPA/NO OCUPA TODA LA VENTANA
+(2) TECLAS: CTRL-ALT-C : EJECUTA UN CHUNK CUANDO EL CURSOR DEL RATÓN ESTA DENTRO DEL CHUNK (OTRA FORMA ES HACER CLICK EN EL BOTÓN TRIANGULAR VERDE EN LA ESQUINA SUPERIOR DERECHA DEL CHUNK)
+(3) ACTIVAR "knit on Save" PARA COMPILAR AUTOMÁTICAMENTE AL GUARDAR EL ARCHIVO (CTRL-S)
+PARA CREAR UN CHUNK NUEVO USAR BOTÓN VERDE CON UNA "C" EN LA PARTE SUPERIOR DERECHA DE LA VENTANA
+(4) PARA EJECUTAR UNA PORCIÓN DE CÓDIGO O VISUALIZAR EL VALOR DE UNA TABLA/VARIABLE SELECCIONAR EL CÓDIGO CON EL RATÓN Y HACER CTRL-ENTER -->
+```
+
+<!-- Opcionalmente, el formateo de este documento en HTML se puede mejorar usando CSS -->
+
+```{r,echo=FALSE}
+# OPCIONES POR DEFECTO AL COMPILAR LOS CHUNKS 
+knitr::opts_chunk$set(
+  warning = FALSE,
+  message = FALSE,
+  cache=FALSE, # ponerlo a TRUE acelera la compilación pues solo recompila los chunks modificados. Es útil al escribir texto con mucho código que tarda tiempo en compilar. Puede fallar cuando unos chunks dependen de otros. En ese caso, o cuando hay errores que no entiendes, borra la carpeta auxiliar que se genera con la extensión "_cache" para obligar a recompilar todo. 
+  echo=FALSE
+)
+```
+
+```{r global, include=FALSE}
+# carga de librerías
+library(DT)
+library(googlesheets4)
+library(kableExtra)
+library(patchwork)
+library(MASS)
+library(flexdashboard)
+library(datasets)
+library(highcharter) 
+library(fpp3)
+library(RColorBrewer)
+library(openxlsx)  
+library(leaflet)  
+library(geojsonio)
+library(plotly)
+library(ggplot2)
+library(tidyverse)
+library(eurostat)
+
+# asociamos funciones a determinadas librerías para evitar posibles errores 
+filter <- dplyr::filter # Filtra filas según condiciones
+select <- dplyr::select # Selecciona columnas
+mutate <- dplyr::mutate # Crea o modifica columnas
+arrange <- dplyr::arrange # Ordena filas
+group_by <- dplyr::group_by # Agrupa datos
+summarise <- dplyr::summarise # Resume variables (por ejemplo, con medias, conteos)
+summarize <- dplyr::summarize # Lo mismo que summarise
+rename <- dplyr::rename # Cambia nombres de columnas
+distinct <- dplyr::distinct # Elimina filas duplicadas
+slice<- dplyr::slice # Selecciona filas por posición
+relocate<- dplyr::relocate # Reordena columnas
+
+```
+
+<!-- Todos los proyectos personales tienen que tener un cuadro de mandos (Tema 7 de la asignatura) cuya dirección es similar a la que sigue poniendo tu nº de usuario (en lugar de a2405) y el nombre del Rmd asociado. Los cuadros de mando se alojan en un servidor del DIS y solo se puede acceder a ellos a través de la red de la ULPGC o usando VPN -->
+
+[Cuadro de mandos](http://10.22.143.222:3838/sample-apps/a2666/DashboardEmpleoJuvenilVanessaTejeraSantos.Rmd)
+
+<!-- Añadir imagen ilustrativa del tema de mi proyecto -->
+
+<center><img src="portada.jpeg" width="60%"/></center>
+
+# Introducción
+
+<!-- situar el tema en un contexto amplio, destacando su relevancia en la actualidad. Delimitar el problema que se aborda en ese contexto amplio -->
+La inserción laboral de la juventud es un indicador clave para la cohesión social y la prosperidad económica. En la situación actual, marcada por la volatilidad económica, la inflación y las rápidas transformaciones del mercado (como la digitalización y las nuevas formas de contratación), la transición de los jóvenes al empleo se ha vuelto especialmente compleja. Este contexto intensifica retos estructurales, como tasas de desocupación juvenil significativamente más altas que las de la población general y una notable inestabilidad en los primeros contratos.
+
+El problema central que este estudio aborda es que este desafío no es homogéneo, sino que presenta una profunda desigualdad territorial y demográfica en el acceso al empleo juvenil dentro de la Unión Europea. Las oportunidades laborales no solo varían drásticamente entre países, sino que se manifiestan de forma muy distinta dentro de las propias naciones, creando focos de vulnerabilidad en regiones específicas y afectando de manera diferente a hombres y mujeres.
+
+Este conjunto de datos, yth_empl_030 (Youth employment rate by NUTS 2 region) de Eurostat, resulta idóneo para delimitar dicho problema. El dataset desglosa la tasa de empleo por tres ejes críticos: la región geográfica, el sexo y el grupo de edad. El seguimiento de las disparidades que revelan estas variables es esencial, ya que la reducción de estas brechas constituye un pilar fundamental en las políticas de cohesión de la Unión Europea.
+
+## Estado actual
+
+<!-- Explicar conceptos claves relacionados con el tema que se aborda. Comentar estudios/resultados precedentes. Identificación de elementos/circunstancias que justifican la realización del estudio sobre este tema. Relevancia y oportunidad de abordar el tema.-->
+
+Si bien el desempleo juvenil es un desafío compartido a nivel europeo, la literatura reciente y los datos macroeconómicos de 2025 confirman que no nos enfrentamos a un problema monolítico, sino a una "Europa de múltiples velocidades". Estudios de organismos como Funcas y Eurofound evidencian que los promedios nacionales a menudo enmascaran realidades territoriales profundamente divergentes. En este sentido, la unidad de análisis NUTS-2 (regiones básicas) se revela como la escala imprescindible para entender la verdadera dinámica del mercado laboral, ya que las diferencias de oportunidad entre una región industrial del norte y una zona periférica del sur pueden ser más agudas dentro de un mismo país que entre estados miembros.
+
+El nuevo paradigma de 2025: ¿Falta empleo o faltan jóvenes? Un elemento crucial que define el estado actual de la cuestión, y que diferencia este momento de crisis anteriores, es el factor demográfico. Informes recientes, como el Observatorio del Mercado de Trabajo (BBVA Research/Fedea, 2025), señalan un cambio de paradigma: el problema del empleo ya no se explica solo por la falta de demanda empresarial, sino por el cuello de botella del relevo intergeneracional. Esto añade una capa de complejidad al análisis de los datos: una tasa alta de empleo en ciertas regiones puede no ser síntoma de dinamismo económico, sino consecuencia de una reducción drástica de la población joven activa. Por tanto, el estudio de la "tasa de empleo" hoy debe interpretarse bajo la luz de esta tensión demográfica, distinguiendo entre regiones que crean oportunidades y regiones que simplemente se vacían.
+
+La persistencia de la brecha y la ineficacia de las políticas A pesar de la recuperación post-pandemia y los esfuerzos en digitalización, la brecha de género y la precariedad en el acceso al primer empleo siguen siendo fallos sistémicos en el sur de Europa. La relevancia de abordar este tema ahora radica en la necesidad de evaluar la eficiencia de las políticas públicas. Análisis como los de la AIReF sugieren que las Políticas Activas de Empleo no tienen un impacto homogéneo en todo el territorio.
+
+Identificar qué regiones (clusters geográficos) han logrado integrar eficazmente a sus jóvenes (tanto hombres como mujeres de 15 a 29 años) y cuáles permanecen estancadas es urgente. Este diagnóstico no es un mero ejercicio académico; es la base necesaria para diseñar estrategias que frenen la desafección juvenil y la fuga de talento en las zonas más vulnerables, validando la oportunidad y la pertinencia social de este estudio.
+
+## Motivación
+
+<!-- Descripción de la motivación que te ha llevado a elegir este tema de trabajo que puede incluir intereses personales/sociales/profesionales -->
+
+La elección de este proyecto nace de una preocupación muy real y personal sobre el futuro laboral. Como jóvenes, nos enfrentamos a un panorama de precariedad e inestabilidad que genera una profunda incertidumbre. Esta inquietud es la raíz de mi interés: quiero usar datos para entender la magnitud de este problema y si afecta a todos por igual.
+
+Mi motivación se centra en desglosar las dimensiones de esta desigualdad usando las variables disponibles. Por un lado, me resulta imperativo cuantificar la potencial brecha laboral entre hombres y mujeres (sex), ya que como mujer, es una cuestión que me inquieta bastante para mi futuro y además, un factor de desigualdad social que la estadística debe validar o refutar. Por otro, me preocupa la presión temporal sobre la carrera: el temor a que la falta de oportunidades en un rango de edad limite el crecimiento profesional. Este dataset permite comparar la situación de los más jóvenes (Y15-19) con la de los que ya están en la franja de los 25 a 29 años.
+
+Finalmente, el contexto geográfico es un impulsor clave. Siendo de Canarias, quiero saber si nuestra situación es particular o si refleja la tónica de España. La pregunta de fondo que me hago es si nuestro futuro profesional está aquí o si, para tener una vida estable, debemos plantearnos seriamente la migración a otros países de Europa. Este proyecto es, en esencia, mi intento de buscar respuestas basadas en datos a estas preguntas que definen nuestro futuro dentro de una actualidad tan caótica y que nadie nos explica al detalle.
+
+
+## Objetivos
+
+<!-- Expresa de forma amplia y global el propósito principal del trabajo. Cuales son sus metas principales -->
+**Objetivo General**
+El propósito principal de este trabajo es realizar un diagnóstico cuantitativo de las disparidades en el mercado laboral juvenil europeo, utilizando la granularidad de las regiones NUTS-2 para trascender los promedios nacionales. Se busca determinar si el lugar de residencia, el género y la edad actúan como determinantes estructurales de la empleabilidad, identificando patrones de desigualdad que permitan distinguir entre coyunturas económicas y problemas sistémicos de los territorios.
+
+**Objetivos Específicos**
+Para alcanzar este propósito global, el estudio se articula en torno a cuatro metas concretas:
+
+1. Cartografiar la desigualdad territorial: Analizar la distribución espacial de las tasas de empleo juvenil para detectar la existencia de clústeres geográficos (como la división Norte-Sur o Centro-Periferia). El objetivo es identificar qué regiones actúan como "motores de empleo" y cuáles se encuentran en situación de estancamiento crónico.
+
+2. Cuantificar la brecha demográfica y de género: Medir el impacto de la variable "sexo" en las oportunidades laborales dentro de cada región, verificando si las zonas con menor empleo general penalizan doblemente a las mujeres jóvenes. Asimismo, se busca comparar los tramos de edad más tempranos (15-19 años) frente a los de consolidación (25-29 años) para evaluar la dificultad de la inserción laboral inicial.
+
+3. Benchmarking regional y detección de anomalías: Posicionar regiones específicas de interés (como Canarias o regiones españolas) frente a los estándares europeos. Se pretende identificar "outliers" o casos atípicos: regiones que, pese a tener contextos macroeconómicos similares, presentan resultados de empleo radicalmente distintos, lo que sugeriría diferencias en la eficiencia de sus políticas locales o tejido productivo.
+
+4. Validación del contexto de "relevo generacional": Interpretar los datos estadísticos a la luz del contexto actual de 2025. El objetivo es discernir, en la medida que los datos lo permitan, si las altas tasas de empleo en ciertas regiones responden a un dinamismo real del mercado o son un reflejo estadístico de la disminución de la población activa joven (invierno demográfico).
+
+****
+
+# Aportaciones del trabajo
+
+<!-- estas sección se suele escribir al final del trabajo -->
+
+## Principales aportaciones
+
+Este trabajo aporta evidencia empírica rigurosa sobre la **estructuración territorial del mercado laboral juvenil europeo**, trascendiendo los promedios nacionales habitualmente utilizados en estudios macroeconómicos. Los hallazgos obtenidos actualizan el conocimiento existente sobre desigualdades laborales en la juventud europea y aportan nuevas perspectivas metodológicas y analíticas con implicaciones directas para el diseño de políticas públicas.
+
+### Actualización del conocimiento sobre empleo juvenil europeo
+
+**Confirmación de la fractura Norte-Sur como determinante estructural persistente**
+
+El análisis cartográfico y de series temporales confirma que la división geográfica europea en materia de empleo juvenil **no es coyuntural sino estructural**. A diferencia de estudios que atribuyen las disparidades a ciclos económicos transitorios, este trabajo demuestra mediante descomposición STL y análisis ARIMA que las regiones del sur europeo (España, Italia, Grecia) exhiben **capacidad de absorción laboral estructuralmente degradada desde 2008** sin recuperación significativa pese a ciclos expansivos posteriores. Esta persistencia invalida la hipótesis del "rebote automático" post-crisis y señala la necesidad de intervenciones estructurales profundas en lugar de medidas anticíclicas convencionales.
+
+**Desmontaje de la hipótesis del "invierno demográfico compensatorio"**
+
+Mediante el análisis de series temporales descompuestas y proyecciones ARIMA, el estudio refuta empíricamente la creencia extendida de que la reducción de cohortes juveniles (invierno demográfico) mejorará automáticamente las tasas de empleo joven por menor competencia en el mercado laboral. Los datos demuestran que regiones como España y Canarias **pierden simultáneamente población joven y capacidad de generar empleo**, configurando un círculo vicioso de declive demográfico-económico. Esta evidencia contradice narrativas optimistas sobre el "relevo generacional" y exige repensar las proyecciones de empleabilidad futura.
+
+**Cuantificación rigurosa de la brecha de género como penalización doble en mercados débiles**
+
+El análisis multivariable revela que la brecha de género no es uniforme: se **amplifica sistemáticamente en territorios con bajo empleo general**. Las mujeres jóvenes en regiones periféricas (Canarias, Extremadura, sur de Italia) enfrentan una doble penalización: primero por habitar un mercado laboral débil, y segundo por su género. Esta interacción territorial-género, documentada mediante análisis PCA y modelos ARIMA con intervalos de confianza diferenciados por sexo, actualiza la comprensión de las desigualdades de género más allá de promedios nacionales y señala la necesidad de políticas de igualdad **territorializadas** en lugar de uniformes.
+
+### Nuevas perspectivas metodológicas y analíticas
+
+**Uso integrado de granularidad NUTS 2 para detección de heterogeneidad intra-nacional**
+
+Este trabajo explota sistemáticamente la clasificación NUTS 2 de Eurostat para revelar **disparidades intra-nacionales invisibilizadas en estadísticas agregadas por país**. El hallazgo de que regiones como Madrid y País Vasco convergen con estándares nórdicos mientras Canarias y Extremadura se asemejan a la periferia mediterránea más deprimida demuestra que **los promedios nacionales españoles enmascaran realidades antagónicas**. Esta desagregación territorial aporta una nueva perspectiva que cuestiona la validez de políticas laborales nacionales uniformes y reclama estrategias diferenciadas por región.
+
+**Aplicación de transformaciones Yeo-Johnson para optimización de modelos de regresión en datos laborales**
+
+La implementación de transformaciones Yeo-Johnson para mejorar ajustes de regresión lineal entre empleo masculino y femenino aporta **rigor metodológico en el tratamiento de distribuciones asimétricas** típicas de variables laborales. Este enfoque, poco común en estudios descriptivos sobre empleo, permite cuantificar con mayor precisión las relaciones bivariadas y detectar outliers que métodos estándar pasarían por alto. Esta contribución metodológica es replicable en futuros estudios sobre mercados laborales con características similares.
+
+**Benchmarking ARIMA multiregional para identificación de patrones de convergencia/divergencia**
+
+La construcción de modelos ARIMA comparativos entre España y líderes europeos (Países Bajos, Alemania, Austria, Dinamarca, Suecia) con visualización de intervalos de confianza permite **cuantificar la magnitud de la brecha predictiva** más allá de diferencias puntuales. Este enfoque aporta una nueva dimensión al análisis de convergencia europea: no solo importa la distancia actual, sino la **tendencia proyectada**. El hallazgo de que incluso el escenario optimista español (límite superior del IC al 95%) no alcanza el escenario pesimista de líderes europeos (límite inferior del IC al 95%) tiene implicaciones profundas para la evaluación de políticas de convergencia y demuestra cuantitativamente la magnitud del reto estructural.
+
+### Herramientas para la democratización del análisis de datos laborales
+
+**Cuadro de mandos interactivo como aportación metodológica y pedagógica**
+
+El desarrollo de un **dashboard interactivo con Shiny/Flexdashboard** constituye una aportación significativa que trasciende el análisis técnico y democratiza el acceso a datos laborales complejos. Este cuadro de mandos permite:
+
+1. **Exploración autónoma sin conocimientos de programación**: Usuarios sin formación en R o estadística pueden generar visualizaciones personalizadas, filtrar por región, sexo, edad y periodo temporal, y obtener mapas coropléticos, series temporales y predicciones ARIMA en tiempo real.
+
+2. **Replicabilidad y transparencia metodológica**: Toda la lógica de procesamiento, transformación y modelado está documentada y accesible en el código fuente del dashboard, permitiendo auditoría metodológica y adaptación a otros contextos territoriales o variables laborales.
+
+3. **Actualización sostenible**: La arquitectura basada en conexión directa a Eurostat mediante el paquete `eurostat` garantiza que futuras actualizaciones de datos puedan integrarse automáticamente sin reescribir código, convirtiendo el dashboard en una **herramienta viva** en lugar de un análisis estático.
+
+4. **Potencial pedagógico**: El dashboard puede utilizarse en contextos educativos (economía, geografía, políticas públicas) para que estudiantes exploren empíricamente conceptos como desigualdad territorial, brecha de género o estacionalidad económica mediante manipulación directa de datos reales.
+
+Esta herramienta representa una **contribución práctica a la brecha entre investigación académica y acceso público a evidencia empírica**, facilitando que gestores públicos, periodistas de datos, organizaciones sociales o ciudadanía informada puedan interrogar los datos sin barreras técnicas.
+
+### Alineamiento con objetivos planteados
+
+Las aportaciones descritas responden directamente a los cuatro objetivos específicos del proyecto:
+
+1. **Cartografía de desigualdad territorial**: Se han identificado y visualizado clústeres geográficos persistentes (Norte-Sur europeo, disparidades intra-españolas Madrid/País Vasco vs Canarias/Extremadura), distinguiendo "motores de empleo" de regiones en estancamiento crónico.
+
+2. **Cuantificación de brechas demográficas y de género**: Se ha medido rigurosamente el impacto diferencial del sexo y la edad, demostrando penalización doble para mujeres en mercados débiles y mayor dificultad de inserción en edades tempranas (15-19 años).
+
+3. **Benchmarking regional y detección de anomalías**: Se han posicionado regiones españolas frente a estándares europeos mediante PCA y análisis ARIMA comparativo, identificando outliers como Islandia (empleo juvenil excepcional) y documentando divergencias entre regiones con contextos macroeconómicos similares (Canarias vs Baleares).
+
+4. **Validación del contexto de relevo generacional**: Se ha demostrado empíricamente que altas tasas de empleo en ciertas regiones **no compensan automáticamente el descenso demográfico**, refutando la hipótesis del "invierno demográfico compensatorio" y evidenciando destrucción neta de capacidad de absorción laboral.
+
+En síntesis, este trabajo trasciende la descripción estadística convencional para aportar **evidencia estructurada, metodológicamente rigurosa y territorialmente granular** sobre un fenómeno —el empleo juvenil europeo— habitualmente tratado con agregaciones nacionales que invisibilizan disparidades críticas. Las herramientas desarrolladas (dashboard interactivo, modelos predictivos, visualizaciones avanzadas) garantizan que estos hallazgos sean accesibles más allá de audiencias especializadas, contribuyendo a un debate público mejor informado sobre políticas de juventud y cohesión territorial en Europa.
+
+## Alineamiento con los objetivos de desarrollo sostenible
+
+<!-- Hay que rellenar el fichero "ODS.xlsx" con nuestros datos. Si en ChatGPT hacemos la consulta "Relacionar "mi tema de proyecto" con ODS" nos saldrá un borrador de relaciones que podremos usar como base y  perfeccionar. -->
+
+```{r}
+tb <- read.xlsx("ODS.xlsx") %>%
+  as_tibble()
+tb[is.na(tb)] <- ""
+
+colnames(tb) <- c("ODS","No procede", "Bajo", "Medio","Alto")
+tabla <- kable(tb,caption="Grado de relación del proyecto con los objetivos de desarrollo sostenible (ODS)", 
+                format = "html",
+                table.attr = 'style="width:500px; margin-left: auto; margin-right: auto;"') 
+tabla %>% column_spec(2, extra_css = "text-align: center;") %>%
+          column_spec(3, extra_css = "text-align: center;") %>%
+          column_spec(4, extra_css = "text-align: center;") %>%
+          column_spec(5, extra_css = "text-align: center;")
+```
+
+
+
+**Impacto Alto (Nivel 3)**
+Estos objetivos constituyen el núcleo de la investigación, ya que las variables del dataset y los modelos aplicados responden directamente a sus metas.
+
++ ODS 8 (Trabajo decente y crecimiento económico): Este es el pilar central del trabajo, dado que se analiza directamente la tasa de empleo juvenil como indicador de prosperidad y cohesión social. El estudio evalúa la inserción laboral y la estabilidad en los contratos, aportando evidencia estadística para el diseño de políticas que garanticen un crecimiento económico inclusivo.
+
++ ODS 5 (Igualdad de género): El análisis desglosa la brecha laboral entre hombres y mujeres de manera sistemática. Al cuantificar la "trampa invisible" que penaliza a las mujeres jóvenes —quienes presentan menores tasas de empleo y mayor incertidumbre en todos los grupos de edad—, el proyecto se alinea con la meta de eliminar las barreras de acceso al mercado laboral por razón de sexo.
+
++ ODS 10 (Reducción de las desigualdades): El proyecto aborda la profunda desigualdad territorial dentro de la Unión Europea y España. Al comparar el desempeño de las regiones del norte frente a la precariedad estructural de Canarias y otras comunidades del sur, se identifican focos de vulnerabilidad que requieren una redistribución de oportunidades para reducir las brechas regionales.
+
+
+**Impacto Medio (Nivel 2)**
+Objetivos que se ven influenciados de manera significativa por los hallazgos del estudio, aunque no representan el objeto de análisis principal.
+
++ ODS 1 (Fin de la pobreza): El empleo se identifica como la herramienta fundamental para prevenir la exclusión social. Las conclusiones sobre la "migración como decisión racional" en regiones como Canarias demuestran que la falta de empleo digno empuja a la juventud hacia la vulnerabilidad económica.
+
++ ODS 4 (Educación de calidad): Al analizar el grupo de 25-29 años, se evidencia que la finalización de estudios superiores no garantiza por sí sola la inserción laboral si el mercado regional no es capaz de absorber dicho talento.
+
++ ODS 17 (Alianzas para lograr los objetivos): El trabajo utiliza marcos estadísticos comunes (nomenclatura NUTS) y datos abiertos de Eurostat, lo que fomenta la transparencia y la cooperación técnica entre instituciones para monitorizar objetivos de desarrollo compartidos.
+
+
+**Impacto Bajo o No Procede (Nivel 1 - 0)**
+Aspectos donde la relación es tangencial o el tema se encuentra fuera del alcance del estudio.
+
++ Impacto Bajo (ODS 3, 9, 11, 16): Se observa una relación indirecta en temas como la "angustia juvenil" y la salud mental derivada del desempleo (ODS 3), o la falta de sostenibilidad demográfica en comunidades de origen debido a la migración hacia grandes capitales (ODS 11).
+
++ No Procede (ODS 2, 6, 7, 12, 13, 14, 15): Estos objetivos se centran en aspectos medioambientales, seguridad alimentaria o recursos naturales, variables que no forman parte del conjunto de datos sobre empleo y demografía analizados en este proyecto.
+
+****
+
+# Desarrollo
+
+## Herramientas empleadas
+
+### R y RStudio
+
+Para el desarrollo de este proyecto se ha utilizado **R** como lenguaje de programación estadístico, ejecutado en el entorno de desarrollo integrado **RStudio**. Esta elección se justifica por varios motivos fundamentales:
+
+- **Especialización en análisis estadístico**: R está diseñado específicamente para análisis de datos, modelado estadístico y visualización científica, proporcionando un ecosistema robusto de paquetes especializados.
+
+- **Reproducibilidad**: El uso de **R Markdown** permite integrar código, análisis y narrativa en un único documento dinámico, garantizando la reproducibilidad completa del estudio y facilitando la actualización automática de resultados cuando los datos cambian.
+
+- **Acceso directo a Eurostat**: La disponibilidad del paquete `eurostat` permite obtener datos actualizados directamente desde la API oficial de Eurostat sin procesos manuales de descarga y limpieza.
+
+- **Ecosistema de visualización**: R ofrece herramientas avanzadas para generar gráficos estáticos (ggplot2), interactivos (plotly, highcharter) y mapas coropléticos (leaflet), esenciales para comunicar patrones complejos en datos multidimensionales.
+
+- **Creación de dashboards interactivos**: Las librerías flexdashboard y shiny permiten transformar el análisis estático en aplicaciones web interactivas accesibles para usuarios no técnicos.
+
+### Librerías principales utilizadas
+
+Las librerías empleadas se organizan según su función principal:
+
+**Obtención y gestión de datos:**
+
+- `eurostat`: Descarga automatizada de datasets desde la base de datos oficial de Eurostat, incluyendo metadatos y diccionarios de códigos.
+- `openxlsx`: Importación y exportación de archivos Excel sin dependencias externas.
+- `googlesheets4`: Integración con Google Sheets para el seguimiento temporal de actividades del proyecto.
+
+**Manipulación y transformación de datos:**
+
+- `tidyverse`: Ecosistema integrado que incluye:
+  - `dplyr`: Manipulación eficiente de datos (filtrado, agrupación, agregación, joins).
+  - `tidyr`: Transformación entre formatos wide/long, manejo de datos faltantes.
+  - `ggplot2`: Sistema de gramática de gráficos para visualizaciones estáticas de alta calidad.
+  - `readr`, `purrr`, `stringr`, `forcats`: Importación, programación funcional, manejo de texto y factores.
+
+**Modelado y análisis de series temporales:**
+
+- `fpp3`: Metapaquete que incluye:
+  - `tsibble`: Estructuras de datos optimizadas para series temporales.
+  - `fable`: Modelos de predicción (ARIMA, ETS, etc.) con sintaxis moderna.
+  - `feasts`: Herramientas para descomposición STL, análisis de autocorrelación y características de series temporales.
+- `MASS`: Funciones estadísticas avanzadas, incluyendo transformaciones de Box-Cox y regresión robusta.
+
+**Visualización interactiva:**
+
+- `plotly`: Conversión de gráficos ggplot2 en visualizaciones interactivas con zoom, tooltips y selección dinámica.
+- `highcharter`: Gráficos interactivos de alta calidad con API de Highcharts, especialmente útil para series temporales y análisis PCA.
+- `gganimate` y `gifski`: Animación de gráficos para visualizar evoluciones temporales.
+
+**Mapas geográficos:**
+
+- `leaflet`: Creación de mapas coropléticos interactivos con capas geográficas, tooltips personalizados y leyendas dinámicas.
+- `geojsonio`: Importación de archivos GeoJSON con geometrías NUTS de Eurostat para visualización geoespacial.
+
+**Dashboards y aplicaciones interactivas:**
+
+- `flexdashboard`: Framework para crear cuadros de mando responsivos con diseño multi-columna y multi-página sin necesidad de HTML/CSS.
+- `shiny`: Motor de reactividad que permite crear aplicaciones web interactivas donde los usuarios pueden modificar parámetros y ver resultados actualizados en tiempo real.
+
+**Presentación de resultados:**
+
+- `DT`: Tablas interactivas con búsqueda, ordenación, paginación y exportación a múltiples formatos.
+- `kableExtra`: Personalización avanzada de tablas para documentos HTML y PDF.
+- `htmltools`: Manipulación de elementos HTML para etiquetas personalizadas en mapas y gráficos.
+- `scales`: Formateo profesional de ejes, etiquetas y leyendas (porcentajes, números abreviados, fechas).
+- `RColorBrewer`: Paletas de colores optimizadas para visualización científica, incluyendo esquemas colorblind-friendly.
+
+**Organización del código:**
+
+- `patchwork`: Composición de múltiples gráficos ggplot2 en layouts complejos.
+
+### Despliegue del cuadro de mandos
+
+El dashboard interactivo desarrollado en `DashboardEmpleoJuvenilVanessaTejeraSantos.Rmd` ha sido desplegado públicamente utilizando el **servidor Shiny del Departamento de Informática y Sistemas (DIS)** de la Universidad de Las Palmas de Gran Canaria. Este servidor permite:
+
+- **Acceso público en todos los horarios**: Cualquier usuario puede acceder al cuadro de mandos desde cualquier navegador sin necesidad de instalar R o RStudio.
+- **Actualizaciones centralizadas**: Las modificaciones en el código se reflejan inmediatamente en la versión pública tras un nuevo despliegue.
+- **Interactividad completa**: Los usuarios pueden seleccionar países, años, grupos de edad y transformaciones para explorar los datos según sus intereses específicos.
+- **Sostenibilidad**: El servidor institucional garantiza la persistencia del dashboard más allá de la duración del proyecto académico.
+
+
+## Metodología
+
+Utilizaremos la metodología de desarrollo CRISP-DM (Cross Industry Standard Process for Data Mining) que es un marco ampliamente utilizado para proyectos de Ciencias de Datos. En la siguiente figura se presenta un diagrama con las diferentes fases de esta metodología que a continuación describimos con más detalle:
+
+<center>
+
+<p><a href="https://01a27cb9-85ab-33aa-131c-6e582476f2ec.share.connect.posit.cloud">Ver la demo interactiva del proyecto</a></p>
+
+<p style="font-size: 14px; color: gray;">
+
+<em>Diagrama metodología de desarrollo CRISP-DM</em>
+
+</p>
+
+</center>
+
+-   **Comprensión del negocio**. Se plantean los objetivos del proyecto y la búsqueda de información y datos.
+
+<!-- Una parte de esta fase incluye la descripción del objeto del proyecto y sus objetivos, como eso ya se ha presentado anteriormente en la memoria no se repite aquí. Otra parte que si se incluye es describir lo que se ha hecho para  la búsqueda de datos, las fuentes consultadas, entrevistas, lecturas bibliográficas, etc.. señalando las incidencias/dificultades encontradas, así como el análisis de la fiabilidad de la información obtenida. En esta fase no se realiza una descripción detallada de los datos ni pondremos gráficas.  -->
+
+-   **Comprensión de los datos**. Se analiza la estructura y organización de los datos obtenidos. Se identifican posible problemas como datos faltantes, outliers o inconsistencias.
+
+<!-- Identificar y describir con claridad el significado de las variables categóricas existentes (y todos los valores que pueden tomar) y las observaciones (habitualmente valores numéricos). Identificar si los datos están organizados de forma ordenada (tidy), es decir una sola observación por cada fila de la tabla acompañada de variables categóricas o de forma no ordenada, es decir, varias observaciones por cada fila. En este caso,  habitualmente, los valores posibles de una variable categórica se distribuyen como títulos de columnas de la tabla y cada celda de esas columnas incluye una observación. Estudiar la frecuencia (Nº de observaciones) asociadas a las variables categóricas, el tamaño e intervalo temporal de las series temporales (si procede), la distribución del nº de observaciones por regiones, o por otro tipo de desglose de la información (si procede), análisis de los atributos combinados existentes, dados por las combinaciones de variables categóricas que aparecen en el dataset. Analizar en más detalle (si hubiera lugar) como son los datos en la regiones que más me interesan. Identificación de errores, valores ausentes, outliers o cualquier otra incosistencia encontrada. 
+
+En esta fase no se realiza procesado de datos salvo el mínimo para obtener la información que se requiere. Tampoco se entra a valorar la calidad de los datos o como habría que procesarlos. En términos médicos, esta sería la fase del diagnóstico donde todavía no se comenta nada del pronóstico del paciente o del tratamiento. Por tanto no se expresan opiniones sobre los datos, solo se exponen tal cual son. 
+
+En esta fase, en general, no pondremos gráficos, salvo cosas muy sencillas relativas a las frecuencias de los datos y cosas de ese tipo, pues los gráficos requieren, en general, selección y procesamiento de datos previo. 
+
+El análisis de lo datos realizado para la validación del tema del proyecto personal va en este apartado. 
+
+--> 
+
+
+-   **Preparación de los datos**. Se realiza limpieza, transformación, combinación y selección/creación de variables relevantes para el análisis
+
+<!-- En esta fase, a partir de los resultados de la fase anterior, estudiamos la relevancia y calidad de la información obtenida en la fase anterior de acuerdo con los objetivos del proyecto, si procede seleccionamos/eliminamos variables categóricas o algunas de sus opciones, exponiendo con claridad y justificadamente los atributos combinados (formados por combinaciones de variables categóricas) que vamos a usar en el estudio. Decidimos el intervalo temporal que vamos a usar para  nuestro estudio. Realizamos la limpieza, transformación,  creación de nuevas variables, combinación de tablas,etc... En esta fase pondremos las gráficas que ilustran los datos una vez procesados y seleccionados pero sin usar los modelos que se formulan en la siguiente fase.  -->
+
+-   **Modelado**. Selección y aplicación de los modelos adecuados para analizar los datos
+
+<!-- Se aplican a los datos los modelos utilizados, como por ejemplo, regresión lineal, modelos ARIMA, matriz de correlación, PCA, etc.. En esta fase se pondrán gráficas sobre el uso de de estos modelos.  -->
+
+-   **Evaluación**. Evaluar si el modelo responde a las preguntas de investigación, comparación con otros métodos
+
+<!-- Se discuten de forma crítica los resultados obtenidos incluyendo pruebas de evaluación / validación realizadas (si procede) -->
+
+-   **Despliegue**. Comunicación del trabajo en una memoria y diseño y elaboración de un cuadro de mandos para presentar los resultados de forma eficaz y atractiva.
+
+<!-- El despliegue de este proyecto se realizará a través de la confección de esta memoria y de un cuadro de mandos. -->
+
+<!-- De acuerdo con esta metodología, los resultados se van presentando, discutiendo y validando a lo largo de las fases de **Modelado**, **Evaluación** y **Despliegue** y, por tanto, para mantener una estructura coherente de la memoria, de acuerdo con la aplicación de la  metodología CRISP-DM, no existe en la memoria una sección separada de presentación de resultados.  -->
+
+Es importante observar que esta metodología es iterativa, es decir que los resultados obtenidos en algunas de las fases puede afectar al desarrollo de fases anteriores.
+
+A continuación se describirá en detalle como se han abordado cada una de las fases del desarrollo del proyecto siguiendo esta metodología.
+
+## Comprensión del negocio
+
+<!-- desarrollo de esta fase -->
+
+Para dar respuesta a las preguntas planteadas en la motivación, el primer paso consistió en localizar una fuente de datos primaria que ofreciera garantías de homogeneidad y comparabilidad a nivel europeo. La elección natural fue Eurostat, la oficina estadística de la Comisión Europea, por ser el estándar de referencia para la toma de decisiones en la UE.
+
+El proceso de investigación no fue inmediato. Navegué a través de la base de datos de Population and Social Conditions y Labour Market, evaluando diferentes conjuntos de datos. Inicialmente, se descartaron los indicadores agregados a nivel nacional (NUTS 0 o NUTS 1), ya que, aunque ofrecían series temporales más largas, enmascaraban las disparidades internas que son un foco de este estudio importante del proyecto (como la diferencia entre Canarias y la media española).
+
+El criterio de selección se basó en encontrar la máxima granularidad posible. Buscaba un dataset que cruzara simultáneamente tres dimensiones críticas:
+
+→ Territorial: Desglose a nivel NUTS 2 para poder identificar especificidades regionales.
+
+→ Demográfica: Segregación por Sexo para analizar la brecha de género.
+
+→ Etaria: Distinción por tramos de Edad para aislar el fenómeno del empleo joven frente a otros grupos.
+
+Finalmente, seleccioné el dataset "Youth employment rate by sex, age and by NUTS 2 region", ya que es el que aprecié como idóneo y que permite triangular estas variables con la precisión necesaria para validar mis hipótesis sobre desigualdad y precariedad juvenil.
+
+Una vez asegurada la materia prima (los datos), procedí a contextualizar estos números mediante una revisión bibliográfica de fuentes cualitativas para entender qué factores económicos y sociales influyen en ellos en el contexto actual de 2025.
+
+**1. Proceso de Documentación y Evaluación de Fuentes**
+Para transformar las inquietudes personales descritas en la motivación en un proyecto analítico riguroso, ha sido necesario establecer un marco de referencia sólido. No basta con descargar una tabla de datos; es imperativo entender qué factores macroeconómicos y sociales están moviendo esos números hoy, a finales de 2025.
+
+**2. Estrategia de Búsqueda y Selección de Fuentes**
+El proceso de documentación se centró en encontrar respuestas a tres niveles: el contexto europeo, la realidad estructural de España y la coyuntura inmediata de 2025. Para ello, he descartado fuentes de opinión o prensa generalista, priorizando organismos oficiales, think tanks económicos y observatorios académicos.
+
+Para el marco europeo y de bienestar, he acudido a Eurofound. Su informe *Living and working in Europe 2024* ha sido fundamental para no limitar el análisis al "tener o no tener empleo", sino para entender la calidad de ese empleo y la cohesión social entre regiones.
+
+  + Fuente: Eurofound - Living and working in Europe 2024 - https://www.eurofound.europa.eu/en/publications/all/living-and-working-europe-2024
+
+Para entender la **situación actual** (2025), he consultado el *Observatorio Trimestral del Mercado de Trabajo (3T 2025)* elaborado conjuntamente por BBVA Research y Fedea. Esta fuente ha sido crítica para identificar el fenómeno del "relevo intergeneracional" y la desaceleración moderada que estamos viviendo actualmente, factores que explican por qué las tasas pueden variar independientemente de la economía.
+
+  + Fuente: BBVA Research / Fedea - Observatorio Trimestral 3T2025 - https://www.bbvaresearch.com/publicaciones/espana-observatorio-trimestral-del-mercado-de-trabajo-3t2025/ y pdf adjunto en la carpeta
+
+Para el **análisis estructural y de políticas públicas en España**, he recurrido a Funcas y a la AIReF. Estas lecturas eran necesarias para comprender por qué ciertas regiones españolas mantienen tasas de desempleo crónicas y cómo la eficiencia de las políticas activas de empleo varía enormemente entre territorios, lo cual es vital para mi comparativa regional.
+
+  + Fuente: Funcas - Retos del mercado laboral - https://www.funcas.es/articulos/retos-del-mercado-laboral-espanol/
+
+  + Fuente: AIReF - Políticas Activas de Empleo - https://www.airef.es/es/estudios-observatorio/politicas-activas-de-empleo/
+
+
+**Análisis de Fiabilidad de la Información**
+La fiabilidad de estas fuentes es alta y adecuada para los objetivos del proyecto. Todas provienen de instituciones con metodologías transparentes y revisión técnica:
+
++ Independencia y Rigor: Tanto la AIReF (organismo fiscalizador independiente) como Eurofound (agencia de la UE) garantizan datos alejados de sesgos partidistas.
+
++ Actualización: El informe de BBVA/Fedea data de diciembre de 2025, lo que asegura que el contexto de negocio está alineado con la realidad temporal más reciente, evitando el uso de diagnósticos obsoletos de años anteriores.
+
+
+**Definición Metodológica de Empleo según Eurostat**
+Por último pero no por ello menos importante, para poder llevar a cabo la correcta interpretación de los datos del proyecto, resulta imprescindible comprender cómo Eurostat define operativamente el concepto de "empleo" en su Encuesta de Población Activa (Labour Force Survey, LFS).
+
+Según la metodología oficial de Eurostat, se considera **persona empleada** a toda persona de 15 años o más (16 años en Islandia y Noruega) que durante la semana de referencia haya realizado trabajo —incluso de tan solo una hora semanal— a cambio de un salario, beneficio o ganancia familiar. Alternativamente, también se considera empleada a aquella persona que, aun no estando trabajando en ese momento, tenía un empleo o negocio del cual estaba temporalmente ausente por motivos de enfermedad, vacaciones, conflicto laboral o formación.
+
+El **criterio de "una hora"** se utiliza por razones operativas para identificar a las personas empleadas que trabajaron durante el breve periodo de referencia. Este criterio garantiza que todos los tipos de empleo —incluidos los trabajos a tiempo parcial, temporales o esporádicos— se contabilicen en las estadísticas de empleo, permitiendo así el seguimiento de las condiciones laborales de todas las personas ocupadas.
+
+Esta definición sigue la Resolución de la 13ª Conferencia Internacional de Estadísticos del Trabajo (CIET) de 1982, convocada por la Organización Internacional del Trabajo (OIT), y sus enmiendas adoptadas en conferencias posteriores. La metodología permanece vigente para las estadísticas de empleo de Eurostat de 2025.
+
+  + Fuente: Eurostat - Glossary: Employed person - LFS - https://ec.europa.eu/eurostat/statistics-explained/index.php/Glossary:Employed_person_-_LFS
+
+  + Fuente: Eurostat - Beginners: Labour market - employment - https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Beginners:Labour_market_-_employment
+
+Esta aclaración metodológica es particularmente relevante para el análisis de limitaciones del dataset a futuro, ya que el umbral de "una hora semanal" puede enmascarar situaciones de subempleo o precariedad extrema que afectan desproporcionadamente a la población juvenil.
+
+**Incidencias y Dificultades Encontradas**
+Durante esta fase de comprensión del negocio, he encontrado dos dificultades principales que condicionan el enfoque del análisis:
+
++ El desfase temporal de los microdatos: Aunque tenemos informes de coyuntura de finales de 2025 (como el de BBVA), los datos granulares a nivel NUTS-2 suelen tener un decalaje de publicación. Esto implica que, al cruzar la información cualitativa actual con el dataset, debo ser cautelosa al atribuir causas recientes a datos que podrían tener un retraso de consolidación estadística.
+
++ La complejidad demográfica: La lectura de las fuentes (especialmente BBVA Research) ha revelado que una "baja tasa de desempleo juvenil" en ciertas regiones no siempre es positiva; puede deberse a la falta de jóvenes (invierno demográfico) y no a la creación de empleo. Esto complica la interpretación directa de los datos y obligará a mirar con lupa las variables de población activa en las siguientes fases.
+
+
+## Comprensión de los datos
+
+<!-- desarrollo de esta fase -->
+
+<!-- DOCUMENTO DE VALIDACIÓN DEL DATASET INCLUIDO A CONTINUACIÓN -->
+
+```{r,echo=FALSE}
+# CÓDIGO DATASET - Youth employment rate by NUTS 2 region
+dataset.name <- "yth_empl_030"
+```
+
+Al confeccionar este documento he tenido en cuenta: 
+
+* He verificado que ningún alumno ha elegido, antes que yo, este tema (o uno muy similar) y he puesto los datos del dataset en la WIKI con el listado de temas elegidos por los alumnos. 
+
+* He redactado con claridad el resumen y utilidad del dataset y he descrito con claridad el significado de las variables categóricas que aparecen y todas sus posibles opciones.  
+
+* Hay un número mínimo de regiones NUTS (25 para NUTS0, 90 para NUTS1, 200 para NUTS2 o 500 para NUTS3).
+
+* El tamaño de las series temporales cumple apróximadamente que  `p50`>10.
+
+* Las observaciones de España y Canarias son mayores (o cercanas) al `p75` de la distribución del nº de observaciones.
+
+* El dataset tiene al menos 5 atributos combinados con un número de observaciones cercano al máximo de ellos, teniendo en cuenta que si el dataset contiene información de sexo y grupos de edad, estos pueden también combinarse con el resto de atributos para formar atributos combinados, o bien he añadido otros datasets que aumentan el nº de atributos.
+
+* En el análisis visual de las series temporales para España y/o Canarias  se aprecia que la mayor parte de las series abarcan un intervalo temporal similar (con más de 10 fechas) y tienen pocos datos faltantes en el medio. 
+
+
+### Datos básicos del dataset
+
+
+```{r}
+# datasets <- get_eurostat_toc() %>% 
+#   as_tibble() %>% 
+#   filter(type=="dataset") %>% 
+#   filter(code==dataset.name) %>%
+#   select(-type) %>% 
+#   distinct(code, .keep_all = TRUE) 
+
+datasets <- read.xlsx("datos_curso/Eurostat.datasets.xlsx") %>%
+  as_tibble()  %>% 
+  filter(code==dataset.name)
+
+# datasets %>% 
+#   datatable(
+#   options = list(
+#     scrollX = TRUE,   # Scroll horizontal
+#     searching = FALSE,
+#     lengthChange = FALSE,
+#     info = FALSE,
+#     paging = FALSE
+#   )
+# )
+
+```
+
+* **code**: `r datasets$code[1]`
+* **title**: `r datasets$title[1]`
+* **last.update.of.data**: `r datasets$last.update.of.data[1]`
+<!-- * **last.table.structure.change**: `r datasets$last.table.structure.change[1]` --> 
+* **data.start**: `r datasets$data.start[1]`
+* **data.end**: `r datasets$data.end[1]`
+* **values**: `r format(datasets$values[1], big.mark = ".", decimal.mark = ",")`
+
+
+
+### Resumen y utilidad del dataset <!-- Usar ChatGPT y/o Eurostat-->
+
+* **Resumen **:  Proporciona datos sobre la tasa de empleo de jóvenes de entre 15 y 29 años, desglosada por sexo, grupo de edad y a nivel regional (NUTS 2). Este conjunto de datos forma parte del marco de estadísticas sobre juventud y empleo en la UE, y se basa en la Encuesta de Población Activa de la UE (EU-LFS). Su objetivo es ofrecer una visión detallada de la integración de los jóvenes en el mercado laboral, apoyando el seguimiento de políticas como la Garantía Juvenil y la Estrategia de la UE para la Juventud.
+
+
+* **Utilidad**: Analizar la integración de los jóvenes en el mercado laboral según edad, género y localización. Evaluar desigualdades estructurales en el acceso al empleo juvenil. Comparar tasas de empleo entre regiones europeas para orientar políticas de empleo juvenil, así como el diseño de programas como la Garantía Juvenil.
+
+
+
+### Descarga dataset 
+
+
+```{r,results='hide'}
+# cargamos la tabla y la ordenamos por fechas y países 
+data <- get_eurostat(dataset.name, time_format = "date") %>%
+  as_tibble() %>%
+  arrange(TIME_PERIOD,geo)
+```
+
+
+```{r}
+str(data)
+```
+
+
+### Descripción variables categóricas <!-- Usar ChatGPT y/o Eurostat --> 
+
+- **freq** frecuencia temporal de las observaciones. Solo contiene el valor `"A"` (anual), con un total de 210.330 observaciones.
+
+- **sex**: sexo de los jóvenes en el mercado laboral. Se clasifica en:
+  - `F`: mujeres
+  - `M`: hombres
+  - `T`: total (ambos sexos)
+
+
+- **age**: grupo de edad de los jóvenes. Incluye las siguientes categorías:
+  - `Y15-19`: de 15 a 19 años
+  - `Y15-24`: de 15 a 24 años
+  - `Y15-29`: de 15 a 29 años
+  - `Y20-24`: de 20 a 24 años
+  - `Y20-29`: de 20 a 29 años
+  - `Y25-29`: de 25 a 29 años
+
+
+- **unit**: unidad de medida de los valores reportados. Solo contiene el valor `"PC"` (porcentaje), indicando que todas las métricas se expresan en términos porcentuales.
+
+- **geo**: región geográfica según la nomenclatura NUTS. Se incluyen:
+  - NUTS 0
+  - NUTS 1
+  - NUTS 2
+  - EA20 y EU27_2020
+  - OTHERS
+
+- **freq**: frecuencia temporal de las observaciones. Solo contiene el valor `"A"` (anual), con un total de 210.330 observaciones.
+
+- **sex**: sexo de los individuos. Se clasifica en:
+  - `F`: mujeres
+  - `M`: hombres
+  - `T`: total
+
+- **TIME_PERIOD**: fechas de las observaciones. Año de referencia de los datos. Se dispone de observaciones anuales desde 1999 hasta 2024, con una cantidad que se mantiene muy constante a lo largo de los años. No obstante, hay un pequño aumento de densidad en los años recientes.
+
+```{r}
+# CÓDIGOS NUTS DE REGIONES REALES PRESENTES EN LOS MAPAS NUTS ACTUALES
+
+
+NUTS0_codes <- c("EL", "ES", "FI", "FR", "HR", "HU", "IE", "IS", "AL", "AT", "BA", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "IT", "LI", "LT", "LU", "LV", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "SE", "SI", "SK", "TR", "UA", "XK")
+
+NUTS1_codes <- c("DEA", "DEB", "DEC", "DED", "DEE", "DEF", "DEG", "DK0", "EE0", "EL3", "EL4", "EL5", "EL6", "ES1", "ES2", "ES3", "ES4", "ES5", "ES6", "ES7", "FI1", "AL0", "AT1", "AT2", "AT3", "BA0", "BE1", "BE2", "BE3", "BG3", "BG4", "CH0", "CY0", "CZ0", "DE1", "DE2", "DE3", "DE4", "DE5", "DE6", "DE7", "DE8", "DE9", "HR0", "HU1", "HU2", "HU3", "IE0", "IS0", "ITC", "ITF", "ITG", "ITH", "ITI", "LI0", "XK0", "LT0", "LU0", "LV0", "ME0", "MK0", "MT0", "NL1", "NL2", "NL3", "NL4", "NO0", "PL2", "PL4", "PL5", "PL6", "PL7", "PL8", "PL9", "PT1", "PT2", "PT3", "RO1", "RO2", "RO3", "RO4", "RS1", "RS2", "SE1", "SE2", "SE3", "SI0", "SK0", "TR1", "TR2", "TR3", "TR4", "TR5", "TR6", "TR7", "TR8", "TR9", "TRA", "TRB", "TRC", "FI2", "FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG", "FRH", "FRI", "FRJ", "FRK", "FRL", "FRM", "FRY")
+
+NUTS2_codes <- c("DE12", "DE13", "DE14", "DE21", "DE22", "DE23", "DE24", "DE25", "DE26", "DE27", "DE30", "DE40", "DE50", "DE60", "DE71", "DE72", "DE73", "DE80", "DE91", "DE92", "DE93", "DE94", "DEA1", "DEA2", "DEA3", "DEA4", "DEA5", "DEB1", "DEB2", "DEB3", "DEC0", "DED2", "DED4", "DED5", "DEE0", "DEF0", "DEG0", "DK01", "AL01", "AL02", "AL03", "AT11", "AT12", "AT13", "AT21", "AT22", "AT31", "AT32", "AT33", "AT34", "BA01", "BA02", "BA03", "BE10", "BE21","BE22", "BE23", "BE24", "BE25", "BE31", "BE32", "BE33", "BE34", "BE35", "BG31", "BG32", "BG33", "BG34", "BG41", "BG42", "CH01", "CH02", "CH03", "CH04", "CH05", "CH06", "CH07", "CY00", "CZ01", "CZ02", "CZ03", "CZ04", "CZ05", "CZ06", "CZ07", "CZ08", "DE11", "MK00", "MT00", "NL11", "NL12", "NL13", "NL21", "NL22", "NL23", "NL32", "NL34", "NL35", "NL36", "NL41", "NL42", "NO02", "NO06", "NO07", "NO08", "NO09", "NO0A", "NO0B", "PL21", "PL22", "PL41", "PL42", "PL43", "PL51", "PL52", "PL61", "PL62", "PL63", "PL71", "PL72", "PL81", "PL82", "PL84", "PL91", "PL92", "PT11", "PT15", "PT19", "PT1A", "PT1B", "PT1C", "DK02", "DK03", "DK04", "DK05", "EE00", "EL30", "EL41", "EL42", "EL43", "EL51", "EL52", "EL53", "EL54", "EL61", "EL62", "EL63", "EL64", "EL65", "ES11", "ES12", "ES13", "ES21", "ES22", "ES23", "ES24", "ES30", "ES41", "ES42", "ES43", "ES51", "ES52", "ES53", "ES61", "ES62", "ES63", "ES64", "ES70", "FI19", "FI1B", "FI1C", "FI1D", "FI20", "FR10", "FRB0", "FRC1", "FRC2", "FRD1", "FRD2", "FRE1", "FRE2", "FRF1", "FRF2", "FRF3", "FRG0", "FRH0", "FRI1", "FRI2", "FRI3", "FRJ1", "FRJ2", "FRK1", "FRK2", "FRL0", "FRM0", "FRY1", "FRY2", "FRY3", "FRY4", "FRY5", "HR02", "HR03", "HR05", "HR06", "HU11", "HU12", "HU21", "HU22", "HU23", "HU31", "HU32", "HU33", "IE04", "IE05", "IE06", "IS00", "ITC1", "ITC2", "ITC3", "ITC4", "ITF1", "ITF2", "ITF3", "ITF4", "ITF5", "ITF6", "ITG1", "ITG2", "ITH1", "ITH2", "ITH3", "ITH4", "ITH5", "ITI1", "ITI2", "ITI3", "ITI4", "LI00", "LT01", "LT02", "LU00", "LV00", "ME00", "SE33", "SI03", "SI04", "SK01", "SK02", "SK03", "SK04", "TR10", "TR21", "TR22", "TR31", "TR32", "TR33", "TR41", "TR42", "TR51", "TR52", "TR61", "TR62", "TR63", "TR71", "TR72", "TR81", "TR82", "TR83", "TR90", "TRA1", "TRA2", "TRB1", "TRB2", "TRC1", "TRC2", "TRC3", "XK00", "PT1D", "PT20", "PT30", "RO11", "RO12", "RO21", "RO22", "RO31", "RO32", "RO41", "RO42", "RS11", "RS12", "RS21", "RS22", "SE11", "SE12", "SE21", "SE22", "SE23", "SE31", "SE32")
+
+NUTS3_codes <- c("AT333", "AT334", "AT335", "AT341", "AT342", "BE100", "BE211", "BE212", "BE213", "BE223", "BE224", "BE225", "BE231", "BE232", "BE233", "BE234", "BE235", "BE236", "BE241", "BE242", "BE251", "BE252", "BE253", "BE254", "BE255", "BE256", "BE257", "BE258", "BE310", "BE323", "BE328","BE329", "BE32A", "BE32B", "BE32C", "BE32D", "BE331", "BE332", "BE334", "BE335", "BE336", "BE341", "BE342", "BE343", "BE344", "BE345", "BE351", "BE352", "BE353", "BG311", "BG312", "BG313", "BG314", "BG315", "BG321", "BG322", "BG323", "BG324", "BG325", "BG331", "BG332", "BG333", "BG334", "BG341", "BG342", "BG343", "BG344", "BG411", "BG412", "BG413", "BG414", "BG415", "BG421", "BG422", "BG423", "BG424", "BG425", "CH011", "CH012", "CH013", "CH021", "CH022", "CH023", "CH024", "CH025", "CH031", "CH032", "CH033", "CH040", "CH051", "CH052", "CH053", "CH054", "CH055", "CH056", "CH057", "CH061", "CH062", "CH063", "CH064", "CH065", "CH066", "CH070", "CY000", "CZ010", "CZ020", "CZ031", "CZ032", "CZ041", "CZ042", "CZ051", "CZ052", "CZ053", "CZ063", "CZ064", "CZ071", "CZ072", "CZ080", "DE111", "DE112", "DE113", "DE114", "DE115", "DE116", "DE117", "DE118", "DE119", "DE11A", "DE11B", "DE11C", "DE11D", "DE121", "DE122", "DE123", "DE124", "DE125", "DE126", "DE127", "DE128", "DE129", "DE12A", "DE12B", "DE12C", "DE131", "DE132", "DE133", "DE134", "DE135", "DE136", "DE137", "DE138", "DE139", "DE13A", "DE141", "DE142", "DE143", "DE144", "DE145", "DE146", "DE147", "DE148", "DE149", "DE211", "DE212", "AL011", "AL012", "AL013", "AL014", "AL015", "AL021", "AL022", "AL031", "AL032", "AL033", "AL034", "AL035", "AT111", "AT112", "AT113", "AT121", "AT122", "AT123", "AT124", "AT125", "AT126", "AT127", "AT130", "AT211", "AT212", "AT213", "AT221", "AT222", "AT223", "AT224", "AT225", "AT226", "AT311", "AT312", "AT313", "AT314", "AT315", "AT321", "AT322", "AT323", "AT331", "AT332", "DE238", "DE239")
+
+NUTS3_codes <-c(NUTS3_codes, "DE23A", "DE241", "DE242", "DE243", "DE244", "DE245", "DE246", "DE247", "DE248", "DE249", "DE24A", "DE24B", "DE24C", "DE24D", "DE251", "DE252", "DE253", "DE254", "DE255", "DE256", "DE257", "DE258", "DE259", "DE25A", "DE25B", "DE25C", "DE261", "DE262", "DE263", "DE264", "DE265", "DE266", "DE267", "DE268", "DE269", "DE26A", "DE26B", "DEA5C", "DEB11", "DEB12", "DEB13", "DEB14", "DEB15", "DEB17", "DEB18", "DEB1A", "DEB1B", "DEB1C", "DEB1D", "DEB21", "DEB22", "DEB23", "DEB24", "DEB25", "DEB31", "DEB32", "DEB33", "DEB34", "DEB35", "DEB36", "DEB37", "DEB38", "DEB39", "DEB3A", "DEB3B", "DEB3C", "DEB3D", "DEB3E", "DEB3F", "DEB3G", "DEB3H", "DEB3I", "DEB3J", "DEB3K", "DEC01", "DEC02", "DEC03", "DEC04", "DEC05", "DEC06", "DED21", "DED2C", "DED2D", "DED2E", "DED2F", "DED41", "DED42", "DED43", "DED44", "DED45", "DED51", "DED52", "DED53", "DEE01", "DEE02", "DEE03", "DEE04", "DEE05", "DEE06", "DEE07", "DEE08", "DEE09", "DEE0A", "DEE0B", "DEE0C", "DEE0D", "DEE0E", "DEF01", "DEF02", "DEF03", "DEF04", "DEF05", "DEF06", "DEF07", "DEF08", "DEF09", "DEF0A", "DEF0B", "DEF0C", "DEF0D", "DEF0E", "DEF0F", "DEG01", "DEG02", "DE26C", "DE271", "DE272", "DE273", "DE274", "DE275", "DE276", "DE277", "DE278", "DE279", "DE27A", "DE27B", "DE27C", "DE27D", "DE27E", "DE300", "DE401", "DE402", "DE403", "DE404", "DE405", "DE406", "DE407", "DE408", "DE409", "DE40A", "DE40B", "DE40C", "DE40D", "DE40E", "DE40F", "DE40G", "DE40H", "DE40I", "DE501", "DE502", "DE600", "DE711", "DE712", "DE713", "DE714", "DE715", "DE716", "DE717", "DE718", "DE719", "DE71A", "DE71B", "DE71C", "DE71D", "DE71E", "DE721", "DE722", "DE723", "DE724", "DE725", "DE731", "DE732", "DE733", "DE734", "DE735", "DE736", "DE737", "DE803", "DE804", "DE80J", "DE80K", "DE80L", "DE80M", "DE80N", "DE80O", "DE911", "DE912", "DE913", "DE914", "DE916", "DE917", "DE918", "DE91A", "DE91B", "DE91C", "DE922", "DE923", "DE925", "DE926", "DE927", "DE928", "DE929", "DE931", "DE932", "DE933", "DE934", "DE935", "DE936", "DE937", "DE938", "DE939", "DE93A", "DE93B", "DE941", "DE942", "DE943", "DE944", "DE945", "DE946", "DE947", "DE948", "DE949", "DE94A", "DE94B", "DE94C", "DE94D")
+
+NUTS3_codes <-c(NUTS3_codes, "DE94E", "DE94F", "DE94G", "DE94H", "DEA11", "DEA12", "DEA13", "DEA14", "DEA15", "DEA16", "DEA17", "DEA18", "DEA19", "DEA1A", "DEA1B", "DEA1C", "DEA1D", "DEA1E", "DEA1F", "DEA22", "DEA23", "DEA24", "DEA26", "DEA27", "DEA28", "DEA29", "DEA2A", "DEA2B", "DEA2C", "DEA2D", "DEA31", "DEA32", "DEA33", "DEA34", "DEA35", "DEA36", "DEA37", "DEA38", "DEA41", "DEA42", "DEA43", "DEA44", "DEA45", "DEA46", "DEA47", "DEA51", "DEA52", "DEA53", "DEA54", "DEA55", "DEA56", "DEA57", "DEA58", "DEA59", "DEA5A", "DEA5B", "DE213", "DE214", "DE215", "DE216", "DE217", "DE218", "DE219", "DE21A", "DE21B", "DE21C", "DE21D", "DE21E", "DE21F", "DE21G", "DE21H", "DE21I", "DE21J", "DE21K", "DE21L", "DE21M", "DE21N", "DE221", "DE222", "DE223", "DE224", "DE225", "DE226", "DE227", "DE228", "DE229", "DE22A", "DE22B", "DE22C", "DE231", "DE232", "DE233", "DE234", "DE235", "DE236", "DE237", "FRD11", "FRD12", "FRD13", "FRD21", "FRD22", "FRE11", "FRE12", "FRE21", "FRE22", "FRE23", "FRF11", "FRF12", "FRF21", "FRF22", "FRF23", "FRF24", "FRF31", "FRF32", "FRF33", "FRF34", "FRG01", "FRG02", "FRG03", "FRG04", "FRG05", "FRH01", "FRH02", "FRH03", "FRH04", "FRI11", "FRI12", "FRI13", "FRI14", "FRI15", "FRI21", "FRI22", "FRI23", "FRI31", "FRI32", "FRI33", "FRI34", "FRJ11", "FRJ12", "FRJ13", "FRJ14", "FRJ15", "FRJ21", "FRJ22", "FRJ23", "FRJ24", "FRJ25", "FRJ26", "FRJ27", "FRJ28", "FRK11", "FRK12", "FRK13", "FRK14", "FRK21", "FRK22", "FRK23", "FRK24", "FRK25", "FRK26", "FRK27", "FRK28", "FRL01", "FRL02", "FRL03", "FRL04", "FRL05", "FRL06", "FRM01", "FRM02", "FRY10", "FRY20", "DEG03", "DEG05", "DEG06", "DEG07", "DEG09", "DEG0A", "DEG0C", "DEG0D", "DEG0E", "DEG0G", "DEG0J", "DEG0K", "DEG0L", "DEG0M", "DEG0Q", "DEG0R", "DEG0S", "DEG0T", "DEG0U", "DEG0V", "DK011", "DK012", "DK013", "DK014", "DK021", "DK022", "DK031", "DK032", "DK041", "DK042", "DK050", "EE001", "EE004", "EE008", "EE009", "EE00A", "EL301", "EL302", "EL303", "EL304", "EL305", "EL306", "EL307", "EL411", "EL412", "EL413", "EL421", "EL422", "EL431", "EL432", "EL433", "EL434", "EL511", "EL512", "EL513", "EL514", "EL515", "EL521", "EL522", "EL523", "EL524", "EL525", "EL526", "EL527")
+
+NUTS3_codes <-c(NUTS3_codes, "EL531", "EL532", "EL533", "EL541", "EL542", "EL543", "EL611", "EL612", "EL613", "EL621", "EL622", "EL623", "EL624", "EL631", "EL632", "EL633", "EL641", "EL642", "EL643", "EL644", "EL645", "EL651", "EL652", "EL653", "ES111", "ES112", "ES113", "ES114", "ES120", "ES130", "ES211", "ES212", "ES213", "ES220", "ES230", "ES241", "ES242", "ES243", "ES300", "ES411", "ES412", "ES413", "ES414", "ES415", "ES416", "ES417", "ES418", "ES419", "ES421", "ES422", "ES423", "ES424", "ES425", "ES431", "ES432", "ES511", "ES512", "ES513", "ES514", "ES521", "ES522", "ES523", "ES531", "ES532", "ES533", "ES611", "ES612", "ES613", "ES614", "ES615", "ES616", "ES617", "ES618", "ES620", "ES630", "ES640", "ES703", "ES704", "ES705", "ES706", "ES707", "ES708", "ES709", "FI196", "FI198", "FI199", "FI19A", "FI19B", "FI1B1", "FI1C1", "FI1C2", "FI1C5", "FI1C6", "FI1C7", "FI1D5", "FI1D7", "FI1D8", "FI1D9", "FI1DA", "FI1DB", "FI1DC", "FI200", "FR101", "FR102", "FR103", "FR104", "FR105", "FR106", "FR107", "FR108", "FRB01", "FRB02", "FRB03", "FRB04", "FRB05", "FRB06", "FRC11", "FRC12", "FRC13", "FRC14", "FRC21", "FRC22", "FRC23", "FRC24", "HU313", "HU321", "HU322", "HU323", "HU331", "HU332", "HU333", "IE041", "IE042", "IE051", "IE052", "IE053", "IE061", "IE062", "IE063", "IS001", "IS002", "ITC11", "ITC12", "ITC13", "ITC14", "ITC15", "ITC16", "ITC17", "ITC18", "ITC20", "ITC31", "ITC32", "ITC33", "ITC34", "ITC41", "ITC42", "ITC43", "ITC44", "ITC46", "ITC47", "ITC48", "ITC49", "NL415", "NL416", "NL421", "NL422", "NL423", "NO020", "NO060", "NO071", "NO072", "NO073", "NO081", "NO083", "NO084", "NO085", "NO092", "NO093", "NO094", "NO0A1", "NO0A2", "NO0A3", "NO0B1", "NO0B2", "PL213", "PL214", "PL217", "PL218", "PL219", "PL21A", "PL224", "PL225", "PL227", "PL228", "PL229", "PL22A", "PL22B", "PL22C", "PL411", "PL414", "PL415", "PL416", "PL417", "PL418", "PL424", "PL426", "PL427", "PL428", "PL431", "PL432", "PL514", "PL515", "PL516", "PL517", "PL518", "PL523", "PL524", "PL613", "PL616", "PL617", "PL618", "PL619", "PL621", "PL622", "PL623", "PL633", "PL634", "PL636", "PL637", "PL638", "PL711", "PL712", "ITC4A", "ITC4B", "ITC4C", "ITC4D")
+
+NUTS3_codes <-c(NUTS3_codes, "ITF11", "ITF12", "ITF13", "ITF14", "ITF21", "ITF22", "ITF31", "ITF32", "ITF33", "ITF34", "ITF35", "ITF43", "ITF44", "ITF45", "ITF46", "ITF47", "ITF48", "ITF51", "ITF52", "ITF61", "ITF62", "ITF63", "ITF64", "ITF65", "ITG11", "ITG12", "ITG13", "ITG14", "ITG15", "ITG16", "ITG17", "ITG18", "ITG19", "ITG2D", "ITG2E", "ITG2F", "ITG2G", "ITG2H", "ITH10", "ITH20", "ITH31", "ITH32", "ITH33", "ITH34", "ITH35", "ITH36", "ITH37", "ITH41", "ITH42", "ITH43", "ITH44", "ITH51", "ITH52", "ITH53", "ITH54", "ITH55", "ITH56", "ITH57", "ITH58", "ITH59", "ITI11", "ITI12", "ITI13", "ITI14", "ITI15", "ITI16", "ITI17", "ITI18", "ITI19", "ITI1A", "ITI21", "ITI22", "ITI31", "ITI32", "ITI33", "ITI34", "ITI35", "ITI41", "ITI42", "ITI43", "ITI44", "ITI45", "LI000", "LT011", "LT021", "LT022", "LT023", "LT024", "LT025", "LT026", "LT027", "LT028", "LT029", "LU000", "LV005", "LV009", "LV00A", "LV00B", "LV00C", "ME000", "MK001", "MK002", "MK003", "MK004", "MK005", "MK006", "MK007", "MK008", "MT001", "MT002", "NL112", "NL114", "NL115", "NL126", "NL127", "NL128", "NL131", "NL132", "NL133", "NL211", "NL212", "NL213", "NL221", "NL224", "NL225", "NL226", "NL230", "NL321", "NL323", "NL325", "NL327", "NL328", "NL32A", "NL32B", "NL341", "NL342", "NL350", "NL361", "NL362", "NL363", "NL364", "NL365", "NL366", "NL411", "NL414", "FRY30", "FRY40", "FRY50", "HR021", "HR022", "HR023", "HR024", "HR025", "HR026", "HR027", "HR028", "HR031", "HR032", "HR033", "HR034", "HR035", "HR036", "HR037", "HR050", "HR061", "HR062", "HR063", "HR064", "HR065", "HU110", "HU120", "HU211", "HU212", "HU213", "HU221", "HU222", "HU223", "HU231", "HU232", "HU233", "HU311", "HU312", "TR412", "TR413", "TR421", "TR422", "TR423", "TR424", "TR425", "TR510", "TR521", "TR522", "TR611", "TR612", "TR613", "TR621", "TR622", "TR631", "TR632", "TR633", "TR711", "TR712", "TR713", "TR714", "TR715", "TR721")
+
+NUTS3_codes <-c(NUTS3_codes, "TR722", "TR723", "TR811", "TR812", "TR813", "TR821", "TR822", "TR823", "TR831", "TR832", "TR833", "TR834", "TR901", "TR902", "TR903", "TR904", "TR905", "TR906", "TRA11", "TRA12", "TRA13", "TRA21", "TRA22", "TRA23", "TRA24", "TRB11", "TRB12", "TRB13", "TRB14", "TRB21", "TRB22", "TRB23", "TRB24", "TRC11", "TRC12", "TRC13", "TRC21", "TRC22", "TRC31", "TRC32", "TRC33", "TRC34", "PL713", "PL714", "PL715", "PL721", "PL722", "PL811", "PL812", "PL814", "PL815", "PL821", "PL822", "PL823", "PL824", "PL841", "PL842", "PL843", "PL911", "PL912", "PL913", "PL921", "PL922", "PL923", "PL924", "PL925", "PL926", "PT111", "PT112", "PT119", "PT11A", "PT11B", "PT11C", "PT11D", "PT11E", "PT150", "PT191", "PT192", "PT193", "PT194", "PT195", "PT196", "PT1A0", "PT1B0", "PT1C1", "PT1C2", "PT1C3", "PT1C4", "PT1D1", "PT1D2", "PT1D3", "PT200", "PT300", "RO111", "RO112", "RO113", "RO114", "RO115", "RO116", "RO121", "RO122", "RO123", "RO124", "RO125", "RO126", "RO211", "RO212", "RO213", "RO214", "RO215", "RO216", "RO221", "RO222", "RO223", "RO224", "RO225", "RO226", "RO311", "RO312", "RO313", "RO314", "RO315", "RO316", "RO317", "RO321", "RO322", "RO411", "RO412", "RO413", "RO414", "RO415", "RO421", "RO422", "RO423", "RO424", "RS110", "RS121", "RS122", "RS123", "RS124", "RS125", "RS126", "RS127", "RS211", "RS212", "RS213", "RS214", "RS215", "RS216", "RS217", "RS218", "RS221", "RS222", "RS223", "RS224", "RS225", "RS226", "RS227", "RS228", "RS229", "SE110", "SE121", "SE122", "SE123", "SE124", "SE125", "SE211", "SE212", "SE213", "SE214", "SE221", "SE224", "SE231", "SE232", "SE311", "SE312", "SE313", "SE321", "SE322", "SE331", "SE332", "SI031", "SI032", "SI033", "SI034", "SI035", "SI036", "SI037", "SI038", "SI041", "SI042", "SI043", "SI044", "SK010", "SK021", "SK022", "SK023", "SK031", "SK032", "SK041", "SK042", "TR100", "TR211", "TR212", "TR213", "TR221", "TR222", "TR310", "TR321", "TR322", "TR323", "TR331", "TR332", "TR333", "TR334", "TR411", "XK001", "XK002", "XK003", "XK004", "XK005", "XK006", "XK007")
+
+NUTS.computation <- function(s){
+  if(substr(s,1,2) %in% c("EU","EA","EF","CC","OE","G2","G7"))  return(s)
+  if(nchar(s)==2 & s %in% NUTS0_codes) return("0")
+  if(nchar(s)==3 & s %in% NUTS1_codes) return("1")
+  if(nchar(s)==4 & s %in% NUTS2_codes) return("2")
+  if(nchar(s)==5 & s %in% NUTS3_codes) return("3")
+  return("OTHERS")
+}
+```
+
+
+```{r}
+for(col in colnames(data)){
+  if(is.numeric(data[[col]])) next
+  if(col=="TIME_PERIOD"){
+    # print(col)
+    # print(
+    #   paste0("data.start: ",min(data[[col]]),
+    #          ", data.end: ",max(data[[col]]),
+    #          ", Number of time periods: ",length(unique(data[[col]]))
+    #   )
+    # )
+    
+    cat("\nCOLUMNA: TIME_PERIOD \n")
+    print(
+      data %>%
+        group_by(TIME_PERIOD) %>%
+        summarise(N.observ=dplyr::n())%>%
+        as.matrix() %>%
+        noquote()
+    )
+    next
+  }
+ if(col=="geo"){
+    cat("\nCONTABILIZACIÓN Nº REGIONES NUTS A PARTIR DE LA COLUMNA geo\n")
+    print(
+      tibble(
+        NUTS=sapply(unique(data[[col]]),NUTS.computation)
+      ) %>%
+        group_by(NUTS) %>%
+        summarise(`Number of Regions`=dplyr::n()) %>%
+        as.matrix() %>%
+        noquote()
+    )
+    next
+ }
+  tb <-  data %>%
+    left_join(get_eurostat_dic(col)%>%rename(!!col := code_name),
+              by=col) %>%
+    group_by(!!sym(col),full_name)%>%
+    summarise(N.Observ=dplyr::n()) %>%
+    relocate(N.Observ,.before = full_name)%>%
+    arrange(desc(N.Observ)) %>%
+    mutate(full_name=ifelse(nchar(full_name)<41,full_name,paste0(substr(full_name,1,40),"..")))
+    
+  texto <- paste0("COLUMNA: ",col)
+  if(nrow(tb)>50){
+    texto <- paste0(texto," (",nrow(tb)," opciones, se imprimen 50)")
+    tb <- head(tb,50)
+  }
+  cat(texto,"\n")
+  
+  tb %>% 
+    as.matrix() %>%
+    noquote() %>%
+    print()
+}
+
+```
+
+
+
+### Percentiles de la distribución de tamaños de las series temporales
+
+Observamos que el máximo tamaño de las series temporales es 26 y además más del 25% de las series tienen ese tamaño.
+
+```{r}
+vars <- colnames(data)[1:(ncol(data)-2)]
+
+data.series <- data %>%
+  group_by(across(all_of(vars))) 
+
+data.series.fechas <- data.series %>% 
+  summarise(N.fechas=dplyr::n())
+```
+
+```{r}
+percentiles <- tibble(min=min(data.series.fechas$N.fechas))
+percentiles <- percentiles %>% mutate(min=min(data.series.fechas$N.fechas))
+percentiles <- percentiles %>% mutate(p10=quantile(data.series.fechas$N.fechas, 0.1))
+percentiles <- percentiles %>% mutate(p25=quantile(data.series.fechas$N.fechas, 0.25))
+percentiles <- percentiles %>% mutate(p50=quantile(data.series.fechas$N.fechas, 0.50))
+percentiles <- percentiles %>% mutate(p75=quantile(data.series.fechas$N.fechas, 0.75))
+percentiles <- percentiles %>% mutate(p90=quantile(data.series.fechas$N.fechas, 0.9))
+percentiles <- percentiles %>% mutate(max=max(data.series.fechas$N.fechas))
+
+percentiles
+```
+
+
+### Distribución del nº de observaciones por regiones 
+
+Observamos que, tanto como para España como para Canarias, el nº de observaciones iguala el `p75` de la distribución.
+
+```{r}
+data.geo <- data %>%
+  group_by(geo)%>%
+  summarise(N.Observ=dplyr::n())
+```
+
+**Percentiles de la distribución del nº de observaciones por regiones**
+```{r}
+percentiles <- tibble(min=min(data.geo$N.Observ))
+percentiles <- percentiles %>% mutate(min=min(data.geo$N.Observ))
+percentiles <- percentiles %>% mutate(p10=quantile(data.geo$N.Observ, 0.1))
+percentiles <- percentiles %>% mutate(p25=quantile(data.geo$N.Observ, 0.25))
+percentiles <- percentiles %>% mutate(p50=quantile(data.geo$N.Observ, 0.50))
+percentiles <- percentiles %>% mutate(p75=quantile(data.geo$N.Observ, 0.75))
+percentiles <- percentiles %>% mutate(p90=quantile(data.geo$N.Observ, 0.9))
+percentiles <- percentiles %>% mutate(max=max(data.geo$N.Observ))
+
+percentiles
+```
+
+**Nº de observaciones en España/Canarias**
+```{r}
+LocalRegionsFullNames <- c("Spain","Canarias","Canarias","El Hierro","Fuerteventura","Gran Canaria",
+  "La Gomera","La Palma","Lanzarote","Tenerife")
+
+LocalRegionsCodes <- c("ES","ES7","ES70","ES703","ES704","ES705","ES706","ES707","ES708","ES709")
+
+LocalRegions <- tibble(
+  geo=LocalRegionsCodes,
+  full_name=LocalRegionsFullNames
+)
+
+data.geo %>%
+  filter(geo %in% LocalRegionsCodes) %>%
+  left_join(LocalRegions,by="geo") %>%
+  relocate(full_name,.after = geo)
+```
+
+
+### Combinaciones existentes de las variables categóricas 
+
+Observamos que al haber una combinación posible pero con un número de observaciones bastante significativo (210330), se puede determinar que se podrá realizar un análisis de forma más plausible y sin muchas complicaciones.
+
+
+
+```{r}
+vars <- colnames(data)[1:(ncol(data)-3)]
+vars <- vars[vars != "age"]
+vars <- vars[vars != "sex"]
+
+data.combinaciones <- data %>%
+  group_by(across(all_of(vars))) 
+
+data.combinaciones %>%
+  summarise(N.observ=dplyr::n(),
+            init.date=min(TIME_PERIOD),
+            end.date=max(TIME_PERIOD)) %>%
+  arrange(desc(N.observ)) %>% 
+  print(n=50)
+```
+
+
+
+### Poner las fechas por columnas
+
+Observamos que la cantidad de datos es constante en el tiempo.
+
+```{r}
+# pasamos las fechas a columnas de la tabla y añadimos algunos datos 
+data.fechas <- data %>%
+  pivot_wider(names_from = TIME_PERIOD,values_from = values,names_sort = FALSE) %>%
+  #relocate(geo) %>% 
+  left_join(get_eurostat_dic("geo"),join_by(geo==code_name)) %>%
+  relocate(full_name,.after=geo)%>%
+  mutate(NUTS=sapply(geo,NUTS.computation)) %>%
+  relocate(NUTS)  %>%
+  mutate(geo2=substr(geo,1,2)) %>% 
+  left_join(get_eurostat_dic("geo")%>%rename(country=full_name),join_by(geo2==code_name)) %>%
+  select(-geo2) %>% 
+  rename(region=full_name) %>%
+  relocate(country,.after = NUTS) %>%
+  arrange(NUTS,country,geo)
+
+#data.fechas
+```
+
+**Visualización España/Canarias (máximo 60 columnas y 1000 filas por región)**
+
+```{r}
+# visualización tabla para España y Canarias 
+posRegion <- which(colnames(data.fechas) == "region")
+Ncol <- ncol(data.fechas)
+posSelect <- 1:Ncol 
+if(Ncol>60) posSelect <- unique(c(1:posRegion,(Ncol-60):Ncol))
+
+data.fechas %>%
+  select(posSelect) %>% 
+  filter(geo %in% LocalRegionsCodes) %>% 
+  group_by(geo) %>%
+  slice_head(n = 1000) %>%
+  ungroup() %>% 
+  relocate(region) %>% 
+  datatable(
+  extensions = 'FixedColumns',
+  options = list(
+    scrollX = TRUE,  
+    scrollY = "400px", 
+    paging = FALSE,     
+    fixedColumns = list(leftColumns = 1) 
+  ),
+  class = "stripe hover nowrap",  
+  rownames = FALSE  
+)
+```
+
+
+## Preparación de los datos
+
+Antes de proceder al análisis exploratorio y al modelado, es fundamental acotar el conjunto de datos original para centrar el estudio en las dimensiones más relevantes. La estrategia de preparación de los datos se ha diseñado en torno a dos ejes principales: la segmentación etaria y la granularidad geográfica.
+
+En primer lugar, respecto a los grupos de edad, se ha procedido a filtrar el dataset para trabajar específicamente con los tramos disjuntos **Y15-19, Y20-24 y Y25-29**, manteniendo además el agregado global **Y15-29** como indicador de referencia general. Dentro de esta selección, el análisis pondrá un **énfasis especial** en dos categorías:
+
++ El **total (Y15-29)**: Para obtener una visión panorámica de la juventud.
+
++ El **grupo de consolidación (Y25-29)**: Este tramo se considera crítico para el análisis de la inserción laboral efectiva. A esta edad, por norma general, confluyen en el mercado laboral tanto aquellos jóvenes que decidieron finalizar sus estudios en etapas tempranas como aquellos que optaron por continuar su formación superior (grados universitarios, formación profesional o másteres). Por tanto, este grupo permite evaluar la capacidad real del mercado para absorber a la fuerza laboral juvenil una vez finalizada la etapa educativa.
+
+En segundo lugar, para la dimensión geográfica, se han seleccionado dos niveles de la nomenclatura NUTS para realizar un análisis comparativo a doble escala:
+
++ **Nivel NUTS 0**: Utilizado para situar el desempeño de España en el contexto europeo, permitiendo identificar brechas nacionales respecto a las economías líderes.
+
++ **Nivel NUTS 2**: Fundamental para descender al nivel de comunidades autónomas y examinar la situación específica de Canarias en comparación con el resto de regiones españolas, aislando así los componentes territoriales de la desigualdad.
+
+```{r}
+# Carga de datos de población
+Eurostat.Population <- read_csv("datos_curso/Eurostat.Population.By.NUTS.csv") %>%
+  as_tibble() %>%
+  mutate(population=round(population/1e6,3))  # Convertir a millones
+```
+
+
+```{r}
+# FICHERO CON GRUPOS DE PAÍSES (Norte, Sur, Este, Oeste de Europa)
+EuropeGroups <- read.xlsx('datos_curso/EuropeGroups.xlsx') %>%
+  as_tibble() %>%
+  select(-nombre)
+
+# FICHERO CON INFORMACIÓN DE NUTS (nomenclatura territorial)
+NUTS_info <- read_csv('datos_curso/eurostac_real_nuts.csv')%>%
+  as_tibble() %>%
+  select(-full_name)
+```
+
+```{r}
+remove <- c("Y15-24", "Y20-29")
+# Añadir NUTS y grupos geográficos al dataset
+EMPLEO <- data %>%
+  mutate(geo2 = substr(geo, 1, 2)) %>%
+  left_join(EuropeGroups, by = c("geo2" = "geo")) %>%
+  left_join(NUTS_info, by = "geo") %>%
+  select(-geo2) %>%
+  relocate(NUTS, .before = geo) %>%
+  relocate(geographic_group, .after = geo) %>% 
+  filter(!age %in% remove)
+
+# Añadir población
+EMPLEO <- EMPLEO %>%
+  left_join(Eurostat.Population,join_by("geo"=="geo"))
+```
+
+### Panorama geográfico europeo
+
+Para visualizar las diferencias geográficas en empleabilidad juvenil a nivel continental, presentamos un mapa coroplético de Europa:
+
+```{r}
+# Cargar geometrías NUTS 0 (países)
+geojson_url_europa <- "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_20M_2024_4326_LEVL_0.geojson"
+
+nuts0_geo <- tryCatch({
+  geojsonio::geojson_read(geojson_url_europa, what = "sp")
+}, error = function(e) {
+  message("No se pudo cargar la geometría NUTS 0")
+  NULL
+})
+
+if (!is.null(nuts0_geo)) {
+  # Preparar datos para el mapa (países europeos, Y15-29, ambos sexos)
+  datos_mapa_europa <- EMPLEO %>%
+    filter(NUTS == "0", sex == "T", age == "Y15-29") %>%
+    group_by(geo, full_name) %>%
+    summarise(tasa_promedio = mean(values, na.rm = TRUE), .groups = "drop")
+
+  # Unir datos al geojson
+  nuts0_geo@data <- nuts0_geo@data %>%
+    left_join(datos_mapa_europa, by = c("NUTS_ID" = "geo"))
+
+  # Crear etiquetas
+  labels_europa <- sprintf(
+    "<strong>%s</strong><br/>Tasa empleo (Y15-29): <strong>%.1f%%</strong>",
+    nuts0_geo@data$NAME_LATN,
+    nuts0_geo@data$tasa_promedio
+  ) %>% lapply(htmltools::HTML)
+
+  # Paleta de colores
+  pal_europa <- colorBin(
+    palette = "YlOrRd",
+    domain = nuts0_geo@data$tasa_promedio,
+    bins = 7,
+    na.color = "#CCCCCC"
+  )
+
+  # Crear mapa interactivo
+  leaflet(nuts0_geo) %>%
+    setView(lng = 10, lat = 52, zoom = 4) %>%
+    addProviderTiles(providers$CartoDB.Positron) %>%
+    addPolygons(
+      fillColor = ~pal_europa(tasa_promedio),
+      weight = 1,
+      opacity = 1,
+      color = "white",
+      dashArray = "2",
+      fillOpacity = 0.7,
+      highlightOptions = highlightOptions(
+        weight = 2,
+        color = "#E63946",
+        dashArray = "",
+        fillOpacity = 0.9,
+        bringToFront = TRUE
+      ),
+      label = labels_europa,
+      labelOptions = labelOptions(
+        style = list("font-weight" = "normal", padding = "3px 8px"),
+        textsize = "13px",
+        direction = "auto"
+      )
+    ) %>%
+    addLegend(
+      "bottomright",
+      pal = pal_europa,
+      values = ~tasa_promedio,
+      title = "Tasa empleo<br/>juvenil (%)",
+      opacity = 0.8
+    )
+} else {
+  cat("Mapa no disponible. Verifica la conexión a internet.")
+}
+```
+
+El mapa coroplético de Europa revela una clara **brecha geográfica norte-sur y este-oeste**. Los países nórdicos (Países Bajos, Alemania, Dinamarca, Suecia) y algunos países del centro-este (Austria) muestran tonalidades amarillas claras (tasas >65%), indicando alta empleabilidad juvenil. En contraste, el sur de Europa (España, Grecia, Italia) aparece en tonos naranjas y rojos (tasas 45-55%), evidenciando las dificultades estructurales del empleo juvenil en el Mediterráneo. Esta división geográfica refleja modelos económicos diferenciados: economías industrializadas y diversificadas en el norte vs. economías con mayor peso del turismo y sectores de baja cualificación en el sur.
+
+
+### Contexto europeo: ¿Dónde está España en el ranking de empleabilidad juvenil?
+
+Para situar a España en el contexto europeo, identificamos los 15 países con mayor tasa de empleo juvenil y verificamos la posición española:
+
+```{r}
+# Preparación de datos: Top 15 países + España
+tb_ranking <- EMPLEO %>%
+  filter(sex=="T", age=="Y15-29", NUTS == "0") %>%
+  group_by(geo, full_name) %>%
+  summarise(employment=mean(values, na.rm=TRUE), .groups="drop") %>%
+  arrange(desc(employment))
+
+# Identificar top 15
+top15_geo <- tb_ranking %>% head(15) %>% pull(geo)
+
+# Añadir España si no está en el top 15
+if (!"ES" %in% top15_geo) {
+  tb_grafico <- tb_ranking %>%
+    filter(geo %in% c(top15_geo, "ES")) %>%
+    mutate(destaca = ifelse(geo == "ES", "España", "Otros")) %>%
+    mutate(full_name = factor(full_name, levels = rev(full_name)))
+  titulo <- "Top 15 países con mayor tasa de empleo juvenil + España"
+} else {
+  tb_grafico <- tb_ranking %>%
+    head(15) %>%
+    mutate(destaca = ifelse(geo == "ES", "España", "Otros")) %>%
+    mutate(full_name = factor(full_name, levels = rev(full_name)))
+  titulo <- "Top 15 países con mayor tasa de empleo juvenil (España incluida)"
+}
+
+# Gráfico de barras dinámico
+p <- tb_grafico %>%
+  mutate(texto_etiqueta = paste0(
+    "<b>País:</b> ", full_name, "<br>",
+    "<b>Tasa:</b> ", round(employment, 2), "%<br>",
+    "<b>Grupo:</b> ", destaca
+  )) %>%
+  ggplot(aes(x=full_name, y=employment, fill=destaca, text=texto_etiqueta)) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = c("España" = "#E63946", "Otros" = "#457B9D")) +
+  labs(title=titulo,
+       subtitle="Grupo de edad Y15-29, ambos sexos",
+       y="Tasa promedio de empleo (%)", x="") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "none")
+
+ggplotly(p, tooltip="text")
+```
+
+La situación laboral de los jóvenes en España va más allá de no llegar a entrar en el top 15 países con mayor empleabilidad para los jóvenes; se trata de una desconexión sistémica respecto a Europa. Con una tasa de empleo de apenas el 42,19%, España queda aislada del bloque de las 15 economías con mejor desempeño, incapaz de seguir el ritmo de integración laboral de sus socios.
+
+Esta brecha se manifiesta en tres niveles de profundidad:
+
++ Un abismo frente a la excelencia: Existe una diferencia de más de 32 puntos porcentuales respecto a Islandia, líder con un 74,57%. Mientras en las economías más dinámicas del norte tres de cada cuatro jóvenes trabajan, España no logra ofrecer oportunidades ni siquiera a la mitad de su juventud.
+
++ Fractura con el motor europeo: La convergencia con el estándar central tampoco se cumple. España se sitúa 15 puntos por debajo de Alemania (57,24%), lo que evidencia que el mercado laboral español opera con una debilidad estructural muy lejana a la del motor económico del continente.
+
++ La anomalía ibérica: El indicador más preocupante es la derrota regional. Portugal logra mantener una tasa del 47,05%, situándose casi 5 puntos por encima. Esto demuestra que la baja empleabilidad española no es solo un mal endémico del sur, sino una anomalía singular que persiste incluso frente a vecinos con contextos geográficos y sociales idénticos.
+
+En definitiva, España no solo pierde competitividad frente a los líderes nórdicos, sino que vive una realidad descolgada de la dinámica de integración laboral que comparten tanto el centro como la periferia europea exitosa.
+
+### Historia: La carrera europea del empleo juvenil
+
+Ahora visualizamos si esto ha sido así a lo largo de los años, mediante un gráfico de barras horizontales animado que compara países clave con España:
+
+```{r}
+library(plotly)
+
+paises_seleccionados <- c(
+  "ES",
+  "EL",
+  "IT",
+  "PT",
+  "DE",
+  "FR",
+  "NL",
+  "IE",
+  "PL",
+  "SE"
+)
+
+# Preparación de datos para animación
+tb_animacion <- EMPLEO %>%
+  filter(geo %in% paises_seleccionados, sex == "T", age == "Y15-29", NUTS == "0") %>%
+  left_join(get_eurostat_dic("geo") %>% rename(pais = full_name), by = c("geo" = "code_name")) %>%
+  filter(!is.na(pais)) %>%
+  mutate(year = as.numeric(format(TIME_PERIOD, "%Y"))) %>%
+  select(geo, pais, year, values) %>%
+  arrange(year, desc(values)) %>%
+  group_by(year) %>%
+  mutate(ranking = rank(-values, ties.method = "first")) %>%
+  ungroup()
+
+# Definir colores por país
+colores_paises <- c(
+  "Spain" = "#E63946",
+  "Greece" = "#8B4513",
+  "Italy" = "#FF6B35",
+  "Portugal" = "#F77F00",
+  "Germany" = "#06AED5",
+  "France" = "#073B4C",
+  "Netherlands" = "#FFD166",
+  "Ireland" = "#06D6A0",
+  "Poland" = "#EF476F",
+  "Sweden" = "#118AB2"
+)
+
+# Añadir color a cada país en los datos
+tb_animacion <- tb_animacion %>%
+  mutate(color = colores_paises[pais])
+
+# Crear gráfico animado interactivo directamente con plotly
+p_animado <- tb_animacion %>%
+  plot_ly(
+    x = ~values,
+    y = ~reorder(pais, values),
+    frame = ~year,
+    type = 'bar',
+    orientation = 'h',
+    marker = list(color = ~color),
+    text = ~paste(pais, "<br>", round(values, 1), "%"),
+    hoverinfo = 'text'
+  ) %>%
+  layout(
+    title = "Empleo juvenil en Europa (Y15-29)<br>España y países comparables",
+    xaxis = list(title = "Tasa de empleo (%)"),
+    yaxis = list(title = "", categoryorder = "total ascending", showticklabels = FALSE),
+    showlegend = FALSE
+  ) %>%
+  animation_opts(
+    frame = 500,
+    transition = 300,
+    redraw = FALSE
+  ) %>%
+  animation_slider(
+    currentvalue = list(prefix = "Año: ", font = list(color = "black", size = 16))
+  ) %>%
+  animation_button(
+    label = "Play"
+  )
+
+p_animado
+```
+
+**¿Por qué estos países?**
+
+Para evitar un análisis ruidoso con los 27 estados miembros, se ha seleccionado una muestra estratégica de diez países que representan los distintos arquetipos económicos y laborales de la Unión. Esta selección permite triangular la posición de España desde tres perspectivas clave: nuestros iguales, nuestros referentes y los casos singulares.
+
+En primer lugar, Italia, Portugal y Grecia son imprescindibles por ser nuestros "compañeros de viaje" naturales. Comparten con España el contexto mediterráneo, una estructura productiva similar y las cicatrices de las crisis recientes; compararnos con ellos nos permite discernir si nuestros problemas son endémicos o compartidos.
+
+En el extremo opuesto, la inclusión de Alemania, Francia, Países Bajos y Suecia responde a la necesidad de visualizar el objetivo. No son solo los líderes estadísticos, sino los destinos preferentes de la emigración laboral española. Representan los modelos de éxito (el industrial, el social-demócrata y el flexible) contra los que debemos medir nuestra brecha de competitividad.
+
+Finalmente, Irlanda y Polonia se han añadido como contrapuntos necesarios para enriquecer el debate. Irlanda introduce la variable de la volatilidad y el éxito macroeconómico ligado a sectores tecnológicos, mientras que Polonia ilustra el fenómeno de la convergencia acelerada desde el este, desafiando el estatus tradicional de las economías occidentales.
+
+
+**¿Qué vemos?**
+Principales Hallazgos (1999-2024) El análisis confirma una Europa de dos velocidades con persistencia estructural:
+
+Techo de cristal: El bloque norte mantiene un liderazgo inamovible y resiliente ante las crisis.
+
+Estancamiento Mediterráneo: España, junto a Italia y Portugal, permanece atrapada en la franja inferior, lejos de la convergencia. Francia se perfila como la meta intermedia realista.
+
+Ilusión precrisis: Resulta especialmente significativo que incluso en el año 2007, momento álgido del ciclo expansivo español previo a la Gran Recesión, cuando España alcanzó uno de sus mejores posicionamientos relativos del período analizado (55.7%), la distancia respecto a los líderes europeos (Países Bajos con 71.1%) evidenciaba una brecha estructural superior a 15 puntos porcentuales. Este dato revela que la convergencia en empleo juvenil constituye un desafío que trasciende los ciclos económicos coyunturales.
+
+Dinámicas divergentes: Frente a la recuperación explosiva de Irlanda o el ascenso constante de Polonia, el sur muestra una fragilidad severa ante los shocks económicos.
+
+
+### ¿Existe brecha de género en el empleo juvenil europeo?
+
+```{r}
+# Preparación de datos
+tb_genero <- EMPLEO %>%
+  filter(sex!="T", age %in% c("Y15-19", "Y20-24", "Y25-29")) %>%
+  group_by(sex, age) %>%
+  summarise(employment=mean(values, na.rm=TRUE), .groups="drop") %>%
+  mutate(age=factor(age, levels=c("Y15-19", "Y20-24", "Y25-29")))
+
+# Gráfico de barras dinámico
+p <- tb_genero %>%
+  mutate(
+    sexo_label = ifelse(sex == "F", "Mujeres", "Hombres"),
+    edad_label = case_when(
+      age == "Y15-19" ~ "15-19 años",
+      age == "Y20-24" ~ "20-24 años",
+      age == "Y25-29" ~ "25-29 años",
+      TRUE ~ age
+    ),
+    texto_tooltip = paste0(
+      "<b>", edad_label, "</b><br>",
+      "Sexo: ", sexo_label, "<br>",
+      "Empleo: ", sprintf("%.1f", employment), "%"
+    )
+  ) %>%
+  ggplot(aes(x=age, y=employment, fill=sex, text=texto_tooltip)) +
+  geom_bar(stat = "identity", position="dodge") +
+  labs(title="Brecha de género en el empleo juvenil europeo",
+       subtitle="Promedio de todos los países europeos",
+       x="Grupo de edad",
+       y="Tasa de empleo (%)") +
+  scale_fill_manual(values = c("F" = "#E63946", "M" = "#2E86AB"),
+                    labels = c("F" = "Mujeres", "M" = "Hombres")) +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "bottom", legend.title = element_blank())
+
+ggplotly(p, tooltip = "text")
+```
+
+La brecha de género es **real y sistemática**. En todos los grupos de edad, los hombres presentan tasas de empleo superiores a las mujeres. La diferencia es mayor en los grupos más jóvenes (Y15-19: ~5-7 puntos) y se mantiene en edades superiores, confirmando que ser mujer implica enfrentar mayores barreras de acceso al empleo, independientemente de la edad.
+
+### ¿Penaliza la edad las oportunidades laborales?
+
+Analizamos si existe presión temporal, es decir, si las oportunidades disminuyen al no consolidarse laboralmente en edades tempranas:
+
+```{r, fig.height=6, fig.width=10}
+# Preparación de datos
+tb_edad <- EMPLEO %>%
+  filter(sex=="T", age %in% c("Y15-19", "Y20-24", "Y25-29"))
+
+# Función para identificar outliers
+identify_outliers <- function(x) {
+  qnt <- quantile(x, probs = c(0.25, 0.75), na.rm = TRUE)
+  iqr <- IQR(x, na.rm = TRUE)
+  lower <- qnt[1] - 1.5 * iqr
+  upper <- qnt[2] + 1.5 * iqr
+  x < lower | x > upper
+}
+
+# Identificar outliers por grupo de edad
+tb_outliers <- tb_edad %>%
+  group_by(age) %>%
+  mutate(is_outlier = identify_outliers(values)) %>%
+  filter(is_outlier) %>%
+  mutate(tooltip_text = paste0(
+    "<b>", full_name, "</b><br>",
+    "Tasa de empleo: ", sprintf("%.1f", values), "%"
+  ))
+
+# Diagrama de caja dinámico
+p <- tb_edad %>%
+  ggplot(aes(x=age, y=values, fill=age)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_point(data = tb_outliers,
+             aes(text = tooltip_text),
+             position = position_jitter(width = 0.2, seed = 123),
+             alpha = 0.6, size = 2) +
+  labs(title="Distribución del empleo juvenil por grupo de edad en Europa",
+       subtitle="Ambos sexos, todos los países",
+       x="Grupo de edad",
+       y="Tasa de empleo (%)") +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "none")
+
+ggplotly(p, tooltip = "text")
+```
+
+Los datos confirman que la adolescencia (15-19 años) funciona como un tapón casi universal: en esta etapa, la inactividad es la norma hegemónica en el continente y conseguir un empleo es una excepción estadística reservada solo para unos pocos mercados privilegiados.
+
+Sin embargo, el verdadero drama estructural se revela en la franja de los 20 a 24 años. Lejos de ofrecer una transición ordenada hacia la vida adulta, este periodo se comporta como una lotería geográfica: la inmensa dispersión de los resultados indica que, a esa edad, Europa no ofrece un estándar de oportunidades, sino extremos brutales donde conviven la plena integración con la exclusión total. La estabilidad laboral solo se democratiza verdaderamente al rozar la treintena (25-29 años), momento en el que trabajar se convierte por fin en la regla y la precariedad queda relegada a unas "anomalías" del sur que, aunque intuimos quiénes son, todavía no hemos señalado individualmente en este análisis general.
+
+### España en contexto: comparación multidimensional
+
+Analizamos cómo se comporta España frente a los líderes europeos en todas las combinaciones de sexo y edad:
+
+```{r, fig.asp=0.8}
+# Países seleccionados del gráfico animado
+paises_animado <- c(
+  "ES",  # España
+  "EL",  # Grecia
+  "IT",  # Italia
+  "PT",  # Portugal
+  "DE",  # Alemania
+  "FR",  # Francia
+  "NL",  # Países Bajos
+  "IE",  # Irlanda
+  "PL",  # Polonia
+  "SE"   # Suecia
+)
+
+# Preparación de datos para obtener top 15
+tb_heatmap_all <- EMPLEO %>%
+  filter(sex != "T", age %in% c("Y15-19", "Y20-24", "Y25-29"), NUTS == "0") %>%
+  group_by(geo, full_name, sex, age) %>%
+  summarise(tasa_media = mean(values, na.rm = TRUE), .groups = "drop") %>%
+  group_by(geo, full_name) %>%
+  mutate(tasa_general = mean(tasa_media)) %>%
+  ungroup()
+
+# Obtener top 15 países por empleabilidad
+top15_paises <- tb_heatmap_all %>%
+  group_by(geo, full_name) %>%
+  summarise(tasa_general = mean(tasa_media), .groups = "drop") %>%
+  arrange(desc(tasa_general)) %>%
+  head(15) %>%
+  pull(geo)
+
+# Combinar países animado + top15 (sin duplicados)
+paises_incluir <- unique(c(paises_animado, top15_paises))
+
+# Filtrar datos para países seleccionados
+tb_heatmap <- tb_heatmap_all %>%
+  filter(geo %in% paises_incluir) %>%
+  mutate(
+    sexo_etiqueta = case_when(
+      sex == "F" ~ "Mujeres",
+      sex == "M" ~ "Hombres",
+      TRUE ~ sex
+    ),
+    atributo = paste(sexo_etiqueta, age)
+  )
+
+# Ordenar: España primero, luego resto por empleabilidad descendente
+orden_paises_temp <- tb_heatmap %>%
+  group_by(full_name) %>%
+  summarise(tasa_general = mean(tasa_media), .groups = "drop") %>%
+  arrange(desc(tasa_general))
+
+# Extraer España y el resto ordenado
+espana <- orden_paises_temp %>% filter(full_name == "Spain") %>% pull(full_name)
+otros <- orden_paises_temp %>% filter(full_name != "Spain") %>% pull(full_name)
+orden_paises <- c(espana, otros)
+
+tb_heatmap <- tb_heatmap %>%
+  mutate(full_name = factor(full_name, levels = orden_paises))
+
+# HeatMap dinámico
+p <- tb_heatmap %>%
+  mutate(texto_tooltip = paste0(
+    "<b>", full_name, "</b><br>",
+    atributo, ": ", sprintf("%.2f", tasa_media), "%"
+  )) %>%
+  ggplot(aes(x = atributo, y = full_name, fill = tasa_media, text = texto_tooltip)) +
+  geom_tile(color = "grey80") +
+  geom_text(aes(label = sprintf("%.2f", tasa_media)), size = 3, color = "black") +
+  scale_fill_gradient(low = "white", high = "steelblue") +
+  labs(title = "Tasas medias de empleo por sexo y edad",
+       subtitle = "España, países comparables y Top 15 europeo",
+       x = "", y = "") +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "none")
+
+ggplotly(p, tooltip = "text")
+```
+
+Si ordenamos a los países europeos según su capacidad de empleabilidad, el mapa de calor nos devuelve una imagen demoledora: España aparece destacada al final, cerrando la clasificación como el contrapunto dramático del éxito europeo.
+
+La visualización no es aleatoria. Al colocar a España en la última fila, justo debajo de los líderes del continente como Islandia, Países Bajos o Suiza, el contraste cromático se vuelve evidente. Mientras las filas superiores (los referentes) se tiñen de un azul intenso y sólido que denota plena ocupación, la franja española palidece, revelando la fragilidad de nuestro mercado laboral en tres dimensiones clave:
+
+  1. **El contraste con la élite**. La comparación vertical es dolorosa. Justo encima de la línea de España, vemos cómo los jóvenes de Islandia o Suiza disfrutan de una inserción laboral masiva y temprana (azul oscuro). Al bajar la vista a la fila española, ese azul se diluye en tonos pálidos y blancos. España no solo está al final de la lista; está visualmente desconectada de la intensidad laboral que disfrutan sus vecinos más prósperos.
+
+  2. **Una entrada tardía y precaria**. El ordenamiento del gráfico expone nuestro principal talón de Aquiles: el tiempo. En las economías líderes, las columnas de 15-19 y 20-24 años ya muestran actividad significativa. En cambio, en la fila de España, esas primeras etapas aparecen prácticamente en blanco. Esto confirma que, mientras en el resto de Europa la juventud empieza a cotizar y ganar experiencia, en España se vive una "adolescencia laboral" extendida, donde la entrada real al mercado se retrasa casi hasta la treintena.
+
+  3. **Una doble brecha: la trampa invisible para las mujeres**. Lo que parece un bloqueo uniforme esconde, en realidad, una desigualdad latente. Al profundizar en los datos exactos, vemos que la precariedad no afecta a todos por igual.
+
+En la franja crítica de los 20 a 24 años, el dato es demoledor: mientras la tasa de empleo de los hombres se sitúa en un 45,57%, la de las mujeres cae hasta el 38,68%. Estamos hablando de una diferencia de casi 7 puntos porcentuales que el mapa de calor difumina bajo tonos pálidos, pero que en la realidad supone una barrera adicional.
+
+Esto nos indica que las mujeres jóvenes en España sufren una penalización doble:
+
++ La brecha sistémica que comparten con sus compatriotas varones frente a Europa (ambos están lejísimos del 75-86% de empleo que vemos en países líderes como Islandia).
+
++ Una brecha interna de género, donde ellas tienen aún más difícil arrancar su carrera profesional.
+
+Por tanto, la "anomalía española" es aún más severa de lo que parece: no solo llegamos tarde al mercado laboral, sino que ellas llegan todavía más tarde y con más obstáculos.
+
+
+### Análisis de España por CCAA: empleo tras finalizar estudios (Y25-29)
+
+Analizamos las CCAA españolas en el grupo Y25-29, que representa el momento en el que se une la parte de los jóvenes que está terminando/ha terminado estudios universitarios, máster y grados:
+
+```{r, fig.width=10, fig.height=6}
+# Preparación de datos: CCAA en Y25-29
+tb_ccaa_ranking <- EMPLEO %>%
+  filter(substr(geo, 1, 2) == "ES", NUTS == "2", sex == "T", age == "Y25-29") %>%
+  left_join(get_eurostat_dic("geo") %>% rename(nombre_ccaa = full_name), by = c("geo" = "code_name")) %>%
+  filter(!is.na(nombre_ccaa)) %>%
+  group_by(geo, nombre_ccaa) %>%
+  summarise(employment=mean(values, na.rm=TRUE), .groups="drop") %>%
+  arrange(desc(employment)) %>%
+  mutate(destaca = ifelse(grepl("Canarias", nombre_ccaa), "Canarias", "Otras")) %>%
+  mutate(nombre_ccaa = factor(nombre_ccaa, levels = rev(nombre_ccaa)))
+
+# Gráfico de barras dinámico
+p <- tb_ccaa_ranking %>%
+  ggplot(aes(x=nombre_ccaa, y=employment, fill=destaca)) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = c("Canarias" = "#E63946", "Otras" = "#457B9D")) +
+  labs(title="Ranking de CCAA por tasa de empleo juvenil (Y25-29)",
+       subtitle="Edad estimada de finalización de estudios tradicionales",
+       y="Tasa promedio de empleo (%)", x="") +
+  coord_flip() +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "none")
+
+ggplotly(p, tooltip = c("y"))
+```
+
+**Canarias se sitúa en el tercio inferior** del ranking de CCAA, incluso en el grupo Y25-29 donde se espera que los jóvenes hayan completado su formación. País Vasco, Navarra y Cataluña lideran con tasas >70%, mientras Canarias ronda el 55-60%. Esto indica que el problema no es solo formativo: aunque los jóvenes canarios completen estudios superiores, las oportunidades laborales locales son estructuralmente limitadas. La migración aparece como una opción racional ante esta realidad.
+
+#### Evolución temporal por CCAA: trayectorias divergentes
+
+Para entender mejor las dinámicas regionales, visualizamos la evolución temporal de todas las CCAA españolas:
+
+```{r, fig.width=10, fig.height=8}
+# Preparar datos de todas las CCAA con desglose por sexo
+tb_ccaa_temporal <- EMPLEO %>%
+  filter(substr(geo, 1, 2) == "ES", NUTS == "2", sex %in% c("F", "M", "T"), age == "Y25-29") %>%
+  left_join(get_eurostat_dic("geo") %>% rename(nombre_ccaa = full_name), by = c("geo" = "code_name")) %>%
+  filter(!is.na(nombre_ccaa)) %>%
+  select(TIME_PERIOD, nombre_ccaa, sex, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  na.omit() %>%
+  mutate(
+    sexo_label = case_when(
+      sex == "F" ~ "Mujeres",
+      sex == "M" ~ "Hombres",
+      sex == "T" ~ "Total",
+      TRUE ~ sex
+    ),
+    sexo_label = factor(sexo_label, levels = c("Hombres", "Mujeres", "Total"))
+  )
+
+# Crear gráfico con facet_wrap
+p <- tb_ccaa_temporal %>%
+  mutate(texto_tooltip = paste0(
+    "<b>", nombre_ccaa, "</b><br>",
+    "Año: ", year, "<br>",
+    "Sexo: ", sexo_label, "<br>",
+    "Empleo: ", sprintf("%.1f", employment), "%"
+  )) %>%
+  ggplot(aes(x = year, y = employment, color = sexo_label, group = sexo_label, text = texto_tooltip)) +
+  geom_line(linewidth = 0.7) +
+  facet_wrap(~ nombre_ccaa, ncol = 4, scales = "free_y") +
+  scale_color_manual(
+    values = c("Hombres" = "#3498DB", "Mujeres" = "#9B59B6", "Total" = "#2C3E50"),
+    name = "Sexo"
+  ) +
+  labs(
+    title = "Evolución del empleo juvenil (Y25-29) por Comunidad Autónoma y sexo",
+    subtitle = "Todas las CCAA españolas (1999-2024): Hombres, Mujeres y Total",
+    x = "Año",
+    y = "Tasa de empleo (%)"
+  ) +
+  theme_minimal(base_size = 9) +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold", size = 9),
+    legend.text = element_text(size = 8),
+    plot.title = element_text(margin = margin(b = 10)),
+    plot.subtitle = element_text(margin = margin(b = 15)),
+    strip.text = element_text(
+      face = "bold",
+      size = 9,
+      color = "white",
+      margin = margin(t = 4, b = 4, l = 4, r = 4)
+    ),
+    strip.background = element_rect(
+      fill = "#2C3E50",
+      color = "#2C3E50"
+    ),
+    panel.spacing = unit(1.2, "lines"),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 7),
+    panel.border = element_rect(color = "grey80", fill = NA, linewidth = 0.5),
+    plot.margin = margin(t = 10, r = 5, b = 5, l = 5)
+  )
+
+ggplotly(p, tooltip = "text")
+```
+
+La visualización por facetas revela tanto la sincronización temporal como las divergencias estructurales entre comunidades autónomas españolas. Todas las regiones experimentan el mismo ciclo macroeconómico (crecimiento pre-2008, colapso 2008-2013, recuperación hasta 2019, shock COVID-19 y recuperación post-2021), pero lo hacen desde niveles radicalmente distintos y con amplitudes de oscilación diferenciadas.
+
+La estratificación territorial es persistente e invariable. Las comunidades líderes (País Vasco, Navarra, Madrid) operan consistentemente en niveles superiores al 70-80% de empleo juvenil incluso en los peores momentos de crisis, mientras que las rezagadas (Canarias, Extremadura, Andalucía) oscilan entre el 45-65%, sin que ningún ciclo expansivo logre cerrar la brecha. Esta invariabilidad a lo largo de 25 años confirma que no se trata de rezagos temporales superables mediante crecimiento económico sino de diferencias estructurales en los modelos productivos regionales.
+
+La volatilidad diferencial emerge como factor clave. Canarias exhibe oscilaciones de amplitud extrema (rangos de más de 30 puntos porcentuales entre picos y valles), reflejando su alta sensibilidad a shocks externos debido a la dependencia turística. En contraste, Madrid y País Vasco presentan trayectorias más amortiguadas (oscilaciones de 15-20 puntos), sugiriendo que la diversificación sectorial actúa como estabilizador estructural. Esta diferencia de volatilidad no es coyuntural sino que se reproduce sistemáticamente en cada ciclo económico analizado.
+
+El desglose por sexo revela que la brecha de género, aunque omnipresente en todas las comunidades (hombres consistentemente por encima de mujeres), varía en magnitud territorial. Las CCAA del sur (Andalucía, Extremadura, Murcia) presentan separaciones más pronunciadas entre las series masculina y femenina, mientras que las del norte (País Vasco, Navarra) muestran mayor convergencia. No obstante, lo verdaderamente significativo es que tanto hombres como mujeres de las regiones rezagadas presentan tasas absolutas inferiores a las de las regiones líderes, confirmando que el problema fundamental no es de género sino de capacidad estructural del mercado laboral territorial para generar oportunidades independientemente del sexo.
+
+#### Distribución del empleo juvenil por grupos de edad en Canarias
+
+Analizamos la distribución del empleo juvenil en Canarias según los diferentes grupos de edad:
+
+```{r}
+# Preparación de datos para todos los grupos de edad por sexo (excluyendo el agregado Y15-29)
+tb_edad_canarias <- EMPLEO %>%
+  filter(substr(geo, 1, 2) == "ES", NUTS == "2", sex %in% c("F", "M"), age %in% c("Y15-19", "Y20-24", "Y25-29")) %>%
+  left_join(get_eurostat_dic("geo") %>% rename(nombre_ccaa = full_name), by = c("geo" = "code_name")) %>%
+  filter(!is.na(nombre_ccaa), grepl("Canarias", nombre_ccaa)) %>%
+  group_by(age, sex) %>%
+  summarise(employment = mean(values, na.rm = TRUE), .groups = "drop") %>%
+  mutate(
+    edad_label = case_when(
+      age == "Y15-19" ~ "15-19",
+      age == "Y20-24" ~ "20-24",
+      age == "Y25-29" ~ "25-29",
+      TRUE ~ age
+    ),
+    sexo_label = case_when(
+      sex == "F" ~ "Mujeres",
+      sex == "M" ~ "Hombres",
+      TRUE ~ sex
+    ),
+    categoria = paste(edad_label, sexo_label, sep = " - ")
+  )
+
+# Crear gráfico de disco dinámico con highcharter
+tb_edad_canarias %>%
+  hchart("pie", hcaes(name = categoria, y = employment)) %>%
+  hc_title(text = "Distribución del empleo juvenil por grupo de edad y sexo en Canarias") %>%
+  hc_subtitle(text = "Promedio 1999-2024 - Desglose por edad y género") %>%
+  hc_tooltip(pointFormat = '<b>{point.name}</b>: {point.y:.1f}%') %>%
+  hc_plotOptions(
+    pie = list(
+      dataLabels = list(
+        enabled = TRUE,
+        format = '{point.name}: {point.y:.1f}%',
+        style = list(fontSize = "11px")
+      ),
+      size = "75%"
+    )
+  ) %>%
+  hc_colors(c("#E74C3C", "#C0392B", "#27AE60", "#229954", "#3498DB", "#2874A6"))
+```
+
+La distribución del empleo juvenil por grupos de edad y sexo en Canarias revela una **doble penalización estructural** que opera simultáneamente a través de la edad y el género. El grupo de 15-19 años presenta las tasas de empleo más reducidas, fenómeno esperable dado que la mayor parte de los adolescentes de este rango etario permanecen escolarizados en educación secundaria obligatoria o postobligatoria. Sin embargo, incluso en este grupo donde la actividad laboral debería ser excepcional, se observa una **brecha de género persistente** que anticipa las desigualdades estructurales del mercado laboral: las mujeres adolescentes que acceden al empleo enfrentan condiciones más precarias y menores tasas de inserción que sus homólogos masculinos.
+
+A medida que avanzamos hacia grupos de mayor edad (20-24 y 25-29 años), las tasas de empleo aumentan progresivamente, reflejando la transición desde el sistema educativo hacia el mercado laboral. No obstante, la **desigualdad de género no solo persiste sino que se mantiene sistemáticamente en todos los estratos de edad**. Las mujeres presentan tasas de empleo inferiores a los hombres tanto en el grupo de 20-24 años (momento de incorporación inicial tras finalizar estudios) como en el de 25-29 años (fase de consolidación laboral). Esta constancia de la brecha de género a través de todas las edades evidencia que la desventaja femenina en el mercado laboral canario no es un fenómeno transitorio asociado a etapas específicas del ciclo vital, sino una característica estructural que atraviesa toda la trayectoria de inserción juvenil.
+
+El grupo de 25-29 años, que debería representar la consolidación laboral tras la finalización de estudios superiores o formación profesional, muestra las tasas más elevadas dentro del archipiélago para ambos sexos, pero estas siguen siendo estructuralmente inferiores a las de regiones como Madrid o País Vasco para el mismo grupo etario y sexo. Esto confirma que **tanto la edad como el género penalizan las oportunidades laborales en Canarias de manera más severa que en otros territorios**, evidenciando un mercado laboral que no solo dificulta la entrada inicial sino que tampoco garantiza la equidad ni la estabilización plena con la edad.
+
+#### Evolución temporal: ¿Canarias converge o diverge de España?
+
+Comparamos la evolución de Canarias con CCAA estratégicamente seleccionadas que representan diferentes modelos económicos y realidades territoriales, para comprobar que el problema no se reduce solo a un promedio:
+
+```{r}
+# Preparación de datos: CCAA seleccionadas estratégicamente
+tb_evolucion_ccaa <- EMPLEO %>%
+  filter(substr(geo, 1, 2) == "ES", NUTS == "2", sex == "T", age == "Y25-29") %>%
+  left_join(get_eurostat_dic("geo") %>% rename(nombre_ccaa = full_name), by = c("geo" = "code_name")) %>%
+  filter(!is.na(nombre_ccaa)) %>%
+  filter(
+    grepl("Canarias", nombre_ccaa) |
+    grepl("Comunidad de Madrid", nombre_ccaa) |
+    grepl("País Vasco", nombre_ccaa) |
+    grepl("Illes Balears", nombre_ccaa) |
+    grepl("Andalucía", nombre_ccaa)
+  ) %>%
+  select(TIME_PERIOD, nombre_ccaa, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  na.omit()
+
+# Gráfico dinámico con hchart
+tb_evolucion_ccaa %>%
+  hchart("line", hcaes(x = year, y = employment, group = nombre_ccaa)) %>%
+  hc_title(text = "Evolución del empleo juvenil (Y25-29) por CCAA seleccionadas") %>%
+  hc_subtitle(text = "Canarias vs Madrid, País Vasco, Islas Baleares y Andalucía") %>%
+  hc_xAxis(title = list(text = "Año")) %>%
+  hc_yAxis(title = list(text = "Tasa de empleo (%)")) %>%
+  hc_tooltip(crosshairs = TRUE, shared = TRUE, valueDecimals = 1, valueSuffix = "%") %>%
+  hc_legend(enabled = TRUE)
+```
+
+El análisis de 25 años confirma una condena estructural: Canarias no converge con las locomotoras nacionales, manteniendo una brecha crónica de 10-15 puntos porcentuales respecto a Madrid y País Vasco. Lo más revelador es que la comparativa con Baleares desmonta cualquier "excusa geográfica": al tener un desempeño sistemáticamente peor que un archipiélago con idénticos condicionantes (turismo e insularidad), se evidencia que el lastre no es el territorio, sino un fallo de gestión interna y un modelo productivo ineficiente. El "techo" de empleo de Canarias en sus mejores años apenas logra rozar el "suelo" de las comunidades líderes en sus peores crisis.
+
+Esta debilidad convierte a las islas en una economía de vulnerabilidad extrema. Canarias funciona como un "yoyo", destruyendo empleo con mucha más violencia que el resto durante las crisis y rebotando sin consolidar una mejora real, a diferencia de la estabilidad blindada del País Vasco o la resistencia de Madrid. Para la juventud canaria, la conclusión es aritmética: migrar deja de ser una opción para convertirse en una necesidad estadística, pues mudarse al norte o a la capital implica aumentar automáticamente un 25% las probabilidades de empleo y huir de la precariedad cíclica del archipiélago.
+
+Comprobamos así que **la fuga de talento no es un misterio**. Es una **respuesta racional a datos irrefutables.**
+
+## Modelado
+
+```{r}
+# empleo.españa.canarias.tb (España NUTS0 y Canarias)
+empleo.espana.canarias.tb <- EMPLEO %>%
+  filter(geo %in% c("ES", "ES70"), sex=="T", age=="Y15-29") %>%
+  select(geo, TIME_PERIOD, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  mutate(region = case_when(
+    geo == "ES" ~ "España",
+    geo == "ES70" ~ "Canarias",
+    TRUE ~ geo
+  )) %>%
+  arrange(year) %>%
+  na.omit()
+```
+
+```{r}
+# empleo.españa.canarias.ts
+empleo.espana.canarias.ts <- empleo.espana.canarias.tb %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year, key=region) %>%
+  fill_gaps()
+
+# Mantener también la versión solo de España para otros análisis (sin key)
+empleo.espana.ts <- empleo.espana.canarias.tb %>%
+  filter(geo == "ES") %>%
+  select(year, employment) %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year) %>%
+  fill_gaps()
+```
+
+```{r}
+# Gráfico comparativo España vs Canarias
+empleo.espana.canarias.ts %>%
+  hchart("line", hcaes(x = year, y = employment, group = region)) %>%
+  hc_title(text = "Evolución del Empleo Juvenil: España vs Canarias (15-29 años)") %>%
+  hc_subtitle(text = "Serie temporal 1999-2024") %>%
+  hc_xAxis(title = list(text = "Año")) %>%
+  hc_yAxis(title = list(text = "Tasa de empleo (%)")) %>%
+  hc_tooltip(
+    crosshairs = TRUE,
+    shared = TRUE,
+    valueDecimals = 1,
+    valueSuffix = "%",
+    headerFormat = '<span style="font-size: 10px">{point.key}</span><br/>'
+  ) %>%
+  hc_colors(c("#E63946", "#2E86AB")) %>%
+  hc_legend(enabled = TRUE, align = "right", verticalAlign = "top")
+```
+
+```{r}
+# empleo.regiones.tb (por sexo)
+empleo.regiones.tb <- EMPLEO %>%
+  filter(substr(geo,1,2)=="ES", NUTS=="2", sex!="T", age=="Y15-29") %>%
+  select(geo, sex, TIME_PERIOD, values) %>%
+  rename(region=geo, year = TIME_PERIOD, employment = values) %>%
+  arrange(year) %>%
+  na.omit()
+```
+
+```{r}
+# empleo.regiones.ts (por región y sexo)
+empleo.regiones.ts <- empleo.regiones.tb %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year, key=c(region,sex)) %>%
+  fill_gaps()
+```
+
+### Descomposición STL: diseccionando tendencia y estacionalidad
+
+Para profundizar en el análisis, descomponemos las series temporales de España y Canarias identificando tres componentes clave: **tendencia**, **estacionalidad** y **residuos**.
+
+```{r}
+# Preparar datos España
+empleo_espana_stl <- EMPLEO %>%
+  filter(geo == "ES", sex == "T", age == "Y15-29") %>%
+  select(TIME_PERIOD, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  mutate(year = yearmonth(year)) %>%
+  as_tsibble(index = year) %>%
+  na.omit()
+
+# Aplicar descomposición STL para España
+stl_espana <- empleo_espana_stl %>%
+  model(STL(employment ~ season(window = "periodic"), robust = TRUE)) %>%
+  components()
+
+# Crear gráfico STL para España
+p_espana <- stl_espana %>%
+  autoplot() +
+  theme_bw(base_size = 14) +
+  labs(title = "España",
+       subtitle = "Empleo juvenil Y15-29")
+
+ggplotly(p_espana)
+```
+
+```{r}
+# Preparar datos Canarias
+empleo_canarias_stl <- EMPLEO %>%
+  filter(geo == "ES70", sex == "T", age == "Y15-29") %>%
+  select(TIME_PERIOD, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  mutate(year = yearmonth(year)) %>%
+  as_tsibble(index = year) %>%
+  na.omit()
+
+# Aplicar descomposición STL para Canarias
+stl_canarias <- empleo_canarias_stl %>%
+  model(STL(employment ~ season(window = "periodic"), robust = TRUE)) %>%
+  components()
+
+# Crear gráfico STL para Canarias
+p_canarias <- stl_canarias %>%
+  autoplot() +
+  theme_bw(base_size = 14) +
+  labs(title = "Canarias",
+       subtitle = "Empleo juvenil Y15-29")
+
+ggplotly(p_canarias)
+```
+
+El aislamiento de la tendencia depurada desnuda la trayectoria estructural del mercado laboral juvenil: España transita desde sus máximos históricos de 2007 hacia un valle profundo, para recuperarse de forma incompleta en la actualidad. Canarias replica este patrón degradado, pero partiendo siempre desde una posición de desventaja. Esta línea suavizada no miente: la capacidad de absorción laboral actual sigue siendo 12 puntos inferior a la de la etapa pre-crisis. No hay un rebote real, sino una reconstrucción parcial; lo destruido durante la recesión no se ha recuperado. Más revelador aún es que la brecha entre ambos territorios permanece invariable en todo el periodo: Canarias nunca converge con España ni en bonanza ni en crisis, confirmando que la desventaja insular no es coyuntural, sino arquitectónica del modelo económico.
+
+Por su parte, los residuos cuantifican el riesgo no capturado por la tendencia. Mientras España oscila en un rango moderado, Canarias sufre sacudidas mucho más violentas, destacando el desplome vertical durante el shock del 2020. Esta amplitud diferencial revela que el mercado laboral canario no solo es estructuralmente más débil, sino sistemáticamente más volátil: los shocks exógenos golpean con el doble de intensidad al archipiélago que a la media nacional. La ausencia de patrones repetitivos confirma una vulnerabilidad errática: Canarias sufre vaivenes que la tendencia no anticipa, configurando un escenario donde la juventud enfrenta no solo menos oportunidades, sino una incertidumbre mucho mayor sobre su estabilidad. La emigración emerge así como una respuesta racional ante esta doble penalización: menor nivel estructural de empleo y mayor exposición al riesgo.
+
+----
+
+Una vez observado visualmente las disparidades territoriales y la brecha de género, el siguiente paso es preguntarle a las matemáticas: **¿Son estas divisiones reales estadísticamente o son solo percepciones visuales?** ¿Existe una estructura latente que agrupe a los países según patrones multidimensionales de empleo juvenil? Para responder, se aplican técnicas de análisis de correlación y reducción dimensional (PCA) que permiten comprimir la información de múltiples variables (sexo y grupos de edad) en dimensiones sintéticas que revelan la arquitectura oculta del empleo juvenil europeo.
+
+```{r}
+# Preparar datos en formato wide para análisis multivariable
+# Crear tabla con un atributo por cada combinación de sexo y edad
+
+# Obtener el año más reciente disponible
+year_analisis <- EMPLEO %>%
+  filter(!is.na(values)) %>%
+  mutate(year = as.integer(format(TIME_PERIOD, "%Y"))) %>%
+  pull(year) %>%
+  max(na.rm = TRUE)
+
+datos_atributos_wide <- EMPLEO %>%
+  filter(
+    NUTS == "0",
+    as.integer(format(TIME_PERIOD, "%Y")) == year_analisis,
+    sex %in% c("M", "F"),  # Solo Masculino y Femenino
+    !is.na(values)
+  ) %>%
+  mutate(
+    atributo = case_when(
+      sex == "M" & age == "Y15-19" ~ "Empleo Masculino (15-19 años)",
+      sex == "M" & age == "Y20-24" ~ "Empleo Masculino (20-24 años)",
+      sex == "M" & age == "Y25-29" ~ "Empleo Masculino (25-29 años)",
+      sex == "M" & age == "Y15-29" ~ "Empleo Masculino (15-29 años)",
+      sex == "F" & age == "Y15-19" ~ "Empleo Femenino (15-19 años)",
+      sex == "F" & age == "Y20-24" ~ "Empleo Femenino (20-24 años)",
+      sex == "F" & age == "Y25-29" ~ "Empleo Femenino (25-29 años)",
+      sex == "F" & age == "Y15-29" ~ "Empleo Femenino (15-29 años)",
+      TRUE ~ as.character(NA)
+    )
+  ) %>%
+  select(full_name, atributo, values) %>%
+  distinct(full_name, atributo, .keep_all = TRUE) %>%
+  pivot_wider(names_from = atributo, values_from = values) %>%
+  filter(!is.na(full_name)) %>%
+  na.omit()
+
+# Calcular PCA
+datos_pca <- datos_atributos_wide %>%
+  column_to_rownames(var = "full_name")
+
+pca_resultado <- prcomp(datos_pca, scale. = TRUE)
+```
+
+#### Matriz de Correlación: El Sistema Cohesionado del Empleo Juvenil Europeo
+
+```{r, fig.width=10, fig.height=8}
+# Calcular matriz de correlación
+datos_numericos <- datos_atributos_wide %>% select(-full_name)
+matriz_correlacion <- cor(datos_numericos, use = "complete.obs")
+
+# Preparar datos para el heatmap
+cor_data <- as.data.frame(as.table(matriz_correlacion))
+names(cor_data) <- c("Atributo1", "Atributo2", "Correlacion")
+
+# Crear gráfico con ggplot2
+p_correlacion <- cor_data %>%
+  mutate(texto_tooltip = paste0(
+    "<b>", Atributo1, "</b> vs <b>", Atributo2, "</b><br>",
+    "Correlación: ", sprintf("%.2f", Correlacion)
+  )) %>%
+  ggplot(aes(Atributo1, Atributo2, fill = Correlacion, text = texto_tooltip)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = "#E74C3C", high = "#27AE60", mid = "white",
+                       midpoint = 0, limit = c(-1, 1), space = "Lab",
+                       name = "Correlación") +
+  geom_text(aes(label = round(Correlacion, 2)), size = 3) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 9),
+        axis.text.y = element_text(size = 9),
+        axis.title.x = element_blank(),
+        axis.title.y = element_blank(),
+        panel.grid.major = element_blank(),
+        plot.title = element_text(face = "bold", size = 12)) +
+  coord_fixed() +
+  labs(title = "Matriz de correlación del empleo juvenil europeo")
+
+ggplotly(p_correlacion, tooltip = "text") %>%
+  layout(showlegend = TRUE)
+```
+
+**El mar de verde confirma la interdependencia total**: la matriz revela un ecosistema de correlaciones que oscilan mayoritariamente entre 0.8 y 1.0, evidenciando que el empleo juvenil europeo opera como un **sistema herméticamente integrado**. Las celdas verde intenso dominan el panorama: empleo masculino y femenino del mismo grupo de edad presentan correlaciones de 0.93-0.95, confirmando que cuando un país logra insertar a los hombres jóvenes de 20-24 años, también lo hace con las mujeres de esa misma edad. Los grupos de edad consecutivos también muestran alta cohesión (0.87-0.96), demostrando que la transición entre franjas etarias es fluida: mercados que emplean bien a jóvenes de 15-19 también lo hacen con los de 20-24.
+
+No obstante, las **zonas más claras delatan fisuras críticas**. Las correlaciones más débiles (0.32-0.48) emergen precisamente en las esquinas opuestas de la matriz: empleo masculino de 25-29 años versus empleo femenino de 15-19 años (0.34), o empleo masculino de 15-19 años versus empleo femenino de 25-29 años (0.48). Este patrón diagonal cruzado revela que algunos mercados europeos logran una **especialización perversa**: son razonablemente eficaces insertando a hombres adultos jóvenes de 25-29 años (ya formados, con experiencia), pero fracasan simultáneamente integrando a mujeres adolescentes de 15-19 años (aún estudiando, sin experiencia). La correlación de apenas 0.32-0.35 entre estos extremos confirma que el mercado laboral europeo, lejos de ser un continuo, presenta **segmentaciones abismales** por edad y género combinados.
+
+#### La Comprensión de la Realidad
+
+```{r, fig.width=10, fig.height=6}
+# Calcular varianza explicada
+varianza_explicada <- tibble(
+  PC = paste0("PC", 1:length(pca_resultado$sdev)),
+  Varianza = (pca_resultado$sdev^2 / sum(pca_resultado$sdev^2)) * 100
+) %>%
+  mutate(PC = fct_inorder(PC))
+
+# Gráfico de barras
+p_varianza <- varianza_explicada %>%
+  ggplot(aes(x = PC, y = Varianza)) +
+  geom_col(fill = "#3498DB", alpha = 0.8) +
+  geom_text(aes(label = paste0(round(Varianza, 1), "%")),
+            vjust = -0.5, size = 3.5) +
+  labs(
+    title = "Varianza explicada",
+    subtitle = "Porcentaje de variación total explicado por cada componente principal",
+    x = "Componente Principal",
+    y = "% de Información Capturada"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(size = 10, color = "#666666")
+  )
+
+ggplotly(p_varianza)
+```
+
+**La primera barra devora el 77% de la realidad**. PC1 captura tres cuartas partes de toda la variación observable en el empleo juvenil europeo, demostrando que ocho variables diferentes (empleo masculino/femenino en cuatro grupos de edad) pueden colapsarse en **una sola dimensión sintética** perdiendo apenas un cuarto de la información original. Esta compresión brutal tiene consecuencias diagnósticas inmediatas: ya no es necesario rastrear ocho indicadores simultáneamente para clasificar a un país; basta con mirar su puntuación en PC1 para saber si pertenece al grupo de **mercados laborales funcionales o al de los fracasados sistémicos**.
+
+La caída abrupta hacia PC2 (12.9%) y PC3 (6.7%) confirma que no hay múltiples dimensiones de igual importancia compitiendo por explicar la realidad europea, sino una **jerarquía implacable**: existe un factor dominante común que eclipsa cualquier matiz secundario. Las componentes restantes (PC4 con 2.3%, PC5-PC8 con menos del 1% cada una) son prácticamente **ruido estadístico irrelevante**. Esta estructura unidimensional simplifica el diagnóstico pero también lo endurece: mejorar el empleo juvenil no admite ocho estrategias especializadas por segmento (una para hombres de 15-19, otra para mujeres de 20-24, etc.). El veredicto matemático es claro: solo hay **una guerra que ganar**, la de PC1, que representa la capacidad estructural del mercado laboral nacional para insertar jóvenes. No hay atajos; solo transformación sistémica.
+
+#### Visualización PCA: La Fotografía de Familia Europea
+
+```{r, fig.width=10, fig.height=8}
+# Usar highcharter para visualización interactiva
+# Configuramos las dimensiones a visualizar (por defecto PC1 vs PC2)
+PCx <- 1
+PCy <- 2
+
+hchart(pca_resultado, choices = c(PCx, PCy)) %>%
+  hc_tooltip(
+    useHTML = TRUE,
+    headerFormat = "{point.key}<br>"
+  ) %>%
+  hc_title(
+    text = "La fotografía de familia del empleo juvenil europeo"
+  ) %>%
+  hc_subtitle(
+    text = paste0("PC1 (horizontal, ", round(varianza_explicada$Varianza[1], 1), "%) vs PC2 (vertical, ", round(varianza_explicada$Varianza[2], 1), "%) - Año ", year_analisis)
+  )
+```
+
+**El Eje del Rendimiento (PC1 - eje horizontal, 77%)**: Este eje traza la **línea divisoria brutal** entre éxito y fracaso laboral juvenil. La geografía del gráfico revela tres bloques claramente diferenciados:
+
+- **Zona de excelencia (extrema derecha, PC1 > -0.3)**: Netherlands, Switzerland, Denmark, Iceland, Norway, Austria, Ireland, Malta. Estos países han logrado tasas de empleo juvenil superiores al 60-70% en casi todos los segmentos. Los vectores de todas las variables apuntan hacia esta región, confirmando que aquí **todas las dimensiones funcionan simultáneamente**.
+
+- **Zona de mediocridad tolerable (centro, PC1 entre 0 y 0.3)**: Spain, Finland, Belgium, Czechia, Bulgaria, Poland, Hungary, Cyprus. España se ubica en esta franja intermedia con PC1 ligeramente positivo (~0.15), lo que la sitúa **por encima de los fracasos absolutos pero muy lejos de la excelencia nórdica**. No es el peor mercado laboral juvenil de Europa, pero tampoco uno funcional: es un territorio de tasas del 40-50%, donde menos de la mitad de los jóvenes trabajan.
+
+- **Zona de colapso (extrema izquierda, PC1 > 0.4)**: Greece, Romania, Italy. Estos son los **mercados laborales rotos**, con tasas inferiores al 35% en varios segmentos. Aquí el empleo juvenil no es una prioridad sistémica, sino una promesa incumplida estructuralmente.
+
+**El Eje Estructural (PC2 - eje vertical, 12.9%)**: Mientras PC1 separa buenos de malos mercados, PC2 revela **cómo cada país falla o triunfa**. Los vectores de las variables se dispersan verticalmente, indicando que este eje captura diferencias cualitativas:
+
+- **Países en la zona superior (PC2 positivo)**: Turkey, Italy, Greece, Romania. Aunque fracasan en PC1 (bajo empleo general), su posición elevada en PC2 sugiere que priorizan ciertos segmentos sobre otros. Los vectores que apuntan hacia arriba (empleo masculino de grupos mayores) indican que estos mercados favorecen relativamente más a hombres adultos jóvenes de 25-29 años, perpetuando modelos tradicionales.
+
+- **Países en la zona inferior (PC2 negativo)**: Netherlands, Switzerland. Aunque ya son líderes en PC1, su PC2 negativo revela un patrón distintivo: los vectores de empleo femenino joven (15-19, 20-24) apuntan hacia esta región, confirmando que estos mercados logran integrar a mujeres jóvenes con mayor eficacia relativa que otros países de su nivel.
+
+**España en la encrucijada geométrica**: Posicionada en (PC1 ≈ 0.15, PC2 ≈ 0.05), España ocupa un **limbo estadístico inquietante**. No está en la zona de desastre absoluto (como Grecia o Italia), pero tampoco en la de funcionalidad decente (como Austria o Dinamarca). Su coordenada PC1 positiva pero baja significa que tiene margen de mejora estructural sin estar en colapso; su PC2 cercano a cero indica que no presenta sesgos extremos de género o edad, pero tampoco políticas destacables de inclusión. **Es un mercado laboral mediocre sin características redentoras ni agravantes extraordinarias**: simplemente no funciona bien, sin más.
+
+**El veredicto geométrico es claro**: para que España abandone la zona gris de la mediocridad y alcance la región de alto rendimiento, necesita desplazarse horizontalmente hacia la izquierda (valores más negativos de PC1) en aproximadamente 0.5-0.6 unidades. Esto no es un ajuste cosmético; requiere **transformación estructural sistémica** que eleve simultáneamente todas las variables de empleo juvenil. No basta con políticas parciales que muevan el punto verticalmente en PC2 (corregir sesgos de género o edad); la única dimensión que separa a los ganadores de los perdedores es PC1, y ahí España está condenada a la mediocridad mientras no ataque las raíces del problema.
+
+
+### Comparativa de Atributos: Relación entre Empleo Masculino y Femenino
+
+**¿Los países europeos con alto empleo juvenil masculino presentan también alto empleo femenino, o existen brechas de género sistemáticas que persisten independientemente del nivel de desarrollo del mercado laboral?**
+
+Para responder a esta pregunta, analizamos la relación entre el empleo juvenil masculino y femenino a nivel de países europeos (NUTS 0), utilizando transformaciones matemáticas que optimizan el ajuste del modelo de regresión lineal y permiten identificar patrones más allá de las diferencias en magnitud.
+
+```{r}
+# Funciones auxiliares para transformaciones
+# Cálculo de la transformación de Yeo-Johnson a partir de un vector y un valor de lambda
+yeo.johnson <- function(y, lambda) {
+  y_t <- numeric(length(y))
+
+  # Para y >= 0
+  pos_idx <- which(y >= 0)
+  if (lambda == 0) {
+    y_t[pos_idx] <- log(y[pos_idx] + 1)
+  } else {
+    y_t[pos_idx] <- ((y[pos_idx] + 1)^lambda - 1) / lambda
+  }
+
+  # Para y < 0
+  neg_idx <- which(y < 0)
+  if (lambda == 2) {
+    y_t[neg_idx] <- -log(-y[neg_idx] + 1)
+  } else {
+    y_t[neg_idx] <- -(((-y[neg_idx] + 1)^(2 - lambda) - 1) / (2 - lambda))
+  }
+
+  return(y_t)
+}
+
+# Estimación óptima de lambda para la transformación de Yeo-Johnson
+optimize.yeojohnson.R2 <- function(x, y, lambda_range = c(-1, 1.9)) {
+  # Función objetivo: R² negativo (porque optimize minimiza)
+  r2_neg <- function(lambda) {
+    y_t <- yeo.johnson(y, lambda)
+    modelo <- lm(y_t ~ x)
+    return(-summary(modelo)$r.squared)  # queremos maximizar R²
+  }
+
+  # Optimización de lambda
+  opt <- optimize(r2_neg, interval = lambda_range)
+
+  # Se retorna el valor óptimo de lambda
+  return(opt$minimum)
+}
+```
+
+```{r}
+# Preparar datos para análisis comparativo
+year_analisis <- EMPLEO %>%
+  filter(!is.na(values)) %>%
+  mutate(year = as.integer(format(TIME_PERIOD, "%Y"))) %>%
+  pull(year) %>%
+  max(na.rm = TRUE)
+
+datos_comparativa <- EMPLEO %>%
+  filter(NUTS == "0",
+         as.integer(format(TIME_PERIOD, "%Y")) == year_analisis,
+         sex %in% c("M", "F"),
+         age == "Y15-29",
+         !is.na(values)) %>%
+  mutate(
+    sex_label = case_when(
+      sex == "M" ~ "Empleo_Masculino",
+      sex == "F" ~ "Empleo_Femenino"
+    )
+  ) %>%
+  select(full_name, sex_label, values) %>%
+  pivot_wider(names_from = sex_label, values_from = values) %>%
+  na.omit()
+
+
+datos_transformados <- datos_comparativa %>%
+  select(country = full_name, x = Empleo_Masculino, y = Empleo_Femenino)
+
+# Aplicar transformación logarítmica a X
+datos_transformados$x <- sign(datos_transformados$x) * log(abs(datos_transformados$x) + 1)
+
+# Calcular lambda óptimo y aplicar transformación Yeo-Johnson a Y
+lambda_optimo <- optimize.yeojohnson.R2(datos_transformados$x, datos_transformados$y)
+datos_transformados$y <- yeo.johnson(datos_transformados$y, lambda_optimo)
+
+# Calcular regresión lineal
+modelo_regresion <- lm(y ~ x, data = datos_transformados)
+
+# Crear datos para la línea de regresión con tooltips
+datos_regresion <- data.frame(
+  x = seq(min(datos_transformados$x), max(datos_transformados$x), length.out = 100)
+)
+datos_regresion$y <- predict(modelo_regresion, newdata = datos_regresion)
+datos_regresion <- datos_regresion %>%
+  mutate(texto_tooltip_linea = paste0(
+    "<b>Regresión Lineal</b><br>",
+    "X: ", sprintf("%.2f", x), "<br>",
+    "Y: ", sprintf("%.2f", y)
+  ))
+```
+
+```{r, fig.width=10, fig.height=7}
+# Crear gráfico de dispersión con regresión
+p_comparativa <- datos_transformados %>%
+  mutate(texto_tooltip = paste0(
+    "<b>", country, "</b><br>",
+    "Empleo Masculino: ", sprintf("%.2f", x), "<br>",
+    "Empleo Femenino: ", sprintf("%.2f", y)
+  )) %>%
+  ggplot(aes(x = x, y = y)) +
+  # Puntos
+  geom_point(aes(text = texto_tooltip), size = 3, alpha = 0.6, color = "#2E86AB") +
+  # Línea de regresión CORREGIDA
+  geom_line(data = datos_regresion, 
+            aes(x = x, y = y, text = texto_tooltip_linea, group = 1),
+            color = "#E63946", linewidth = 1) +
+  labs(
+    title = paste0("Empleo Juvenil: Masculino vs Femenino en Países Europeos (", year_analisis, ")"),
+    x = "Empleo Masculino (15-29 años) - Transformación Logarítmica",
+    y = "Empleo Femenino (15-29 años) - Transformación Yeo-Johnson"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(size = 9, color = "#666666"),
+    plot.margin = margin(t = 20, r = 10, b = 10, l = 10, unit = "pt")
+  )
+
+ggplotly(p_comparativa, tooltip = "text")
+```
+
+La línea roja ascendente revela un patrón claro: los países donde los hombres jóvenes encuentran trabajo fácilmente también son aquellos donde las mujeres jóvenes tienen más oportunidades. Esto significa que el empleo juvenil no es principalmente un problema de género, sino de qué tan saludable está la economía general de cada país. Países nórdicos y de Europa Central (zona superior derecha) ofrecen oportunidades para todos, mientras que en el sur y este europeo (zona inferior izquierda) tanto hombres como mujeres enfrentan dificultades para insertarse en el mercado laboral.
+
+Sin embargo, la distancia de cada punto a la línea cuenta una historia distinta. Los países que están **por debajo** de la línea representan lugares donde, incluso teniendo un mercado laboral decente para los hombres, las mujeres jóvenes enfrentan barreras adicionales para encontrar empleo: son las brechas de género que persisten más allá de la economía. Por el contrario, los países **por encima** de la línea (como Islandia) demuestran que es posible lograr que las mujeres tengan incluso mejores resultados de lo esperado, probablemente gracias a políticas activas de igualdad, permisos parentales equitativos y flexibilidad laboral. La pregunta inicial encuentra su respuesta: sí existe una relación fuerte entre ambos empleos, pero las desviaciones de esa tendencia revelan dónde las políticas de género marcan realmente la diferencia.
+
+
+
+### Modelos ARIMA
+
+```{r}
+# empleo.españa.arima
+empleo.espana.arima <- empleo.espana.ts %>%
+  model(ARIMA(employment))
+```
+
+
+```{r}
+# empleo.regiones.arima
+empleo.regiones.arima <- empleo.regiones.ts %>%
+  model(ARIMA(employment))
+```
+
+```{r}
+# Función para crear gráfico dinámico de predicción ARIMA con intervalo de confianza
+GraficoDinamicoArima80CI <- function(data, date, value, prediccion, TITLE,
+                                      color_obs = "black",
+                                      color_pred = "blue",
+                                      color_ci = "rgba(155, 89, 182, 0.3)") {
+
+  # Extraer intervalos de confianza al 80%
+  fc <- prediccion %>%
+    mutate(lower = NA) %>%
+    mutate(upper = NA)
+
+  for(k in 1:nrow(fc)){
+    # Calcular límites del intervalo de confianza al 80% (aproximadamente 1.28 desviaciones estándar)
+    fc$lower[k] <- fc$.mean[k] - 1.28*sqrt(distributional::variance(fc[[value]][k]))
+    fc$upper[k] <- fc$.mean[k] + 1.28*sqrt(distributional::variance(fc[[value]][k]))
+  }
+
+  # Convertir fechas
+  data2 <- data
+  data2[[date]] <- as.Date(paste0(data2[[date]], "-01-01"))
+  fc[[date]] <- as.Date(paste0(fc[[date]], "-01-01"))
+
+  # Redondear valores a 2 decimales
+  data2[[value]] <- round(data2[[value]], 2)
+  fc$.mean <- round(fc$.mean, 2)
+  fc$lower <- round(fc$lower, 2)
+  fc$upper <- round(fc$upper, 2)
+
+  # Crear gráfico con plotly
+  p <- plot_ly() %>%
+    add_lines(x = data2[[date]], y = data2[[value]],
+              name = "Observación",
+              line = list(color = color_obs),
+              hovertemplate = "%{y:.2f}%<extra></extra>") %>%
+    add_ribbons(x = fc[[date]], ymin = fc$lower, ymax = fc$upper,
+                name = "80% IC",
+                fillcolor = color_ci,
+                line = list(width = 0),
+                hovertemplate = "IC: %{ymin:.2f}% - %{ymax:.2f}%<extra></extra>") %>%
+    add_lines(x = fc[[date]], y = fc$.mean,
+              name = "Predicción",
+              line = list(color = color_pred, dash = "dash"),
+              hovertemplate = "%{y:.2f}%<extra></extra>") %>%
+    layout(
+      title = TITLE,
+      xaxis = list(title = "Año"),
+      yaxis = list(title = "Tasa de empleo (%)"),
+      hovermode = "x unified",
+      legend = list(
+        orientation = "h",
+        x = 0.5,
+        y = -0.15,
+        xanchor = "center",
+        yanchor = "top"
+      )
+    )
+
+  return(p)
+}
+```
+
+
+```{r}
+# Predicción España total
+empleo.espana.arima.prediction <- empleo.espana.arima %>%
+  forecast(h="5 years")
+
+# Predicciones por sexo (España)
+empleo.espana.sexo.ts <- EMPLEO %>%
+  filter(geo=="ES", sex!="T", age=="Y15-29") %>%
+  select(TIME_PERIOD, sex, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year, key=sex) %>%
+  fill_gaps() %>%
+  na.omit()
+
+empleo.espana.sexo.arima <- empleo.espana.sexo.ts %>%
+  model(ARIMA(employment))
+
+empleo.espana.sexo.prediction <- empleo.espana.sexo.arima %>%
+  forecast(h="5 years")
+
+# Predicciones por grupo de edad (España)
+empleo.espana.edad.ts <- EMPLEO %>%
+  filter(geo=="ES", sex=="T", age %in% c("Y15-19", "Y20-24", "Y25-29")) %>%
+  select(TIME_PERIOD, age, values) %>%
+  rename(year = TIME_PERIOD, employment = values) %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year, key=age) %>%
+  fill_gaps() %>%
+  na.omit()
+
+empleo.espana.edad.arima <- empleo.espana.edad.ts %>%
+  model(ARIMA(employment))
+
+empleo.espana.edad.prediction <- empleo.espana.edad.arima %>%
+  forecast(h="5 years")
+
+# Predicción Top Europa (promedio top 5 países)
+top_europa <- c("NL", "DE", "AT", "DK", "SE")  # Países con mejores tasas
+
+empleo.europa.top.ts <- EMPLEO %>%
+  filter(geo %in% top_europa, sex=="T", age=="Y15-29", NUTS=="0") %>%
+  group_by(TIME_PERIOD) %>%
+  summarise(employment = mean(values, na.rm=TRUE)) %>%
+  rename(year = TIME_PERIOD) %>%
+  mutate(year=as.integer(format(year, "%Y"))) %>%
+  as_tsibble(index=year) %>%
+  fill_gaps() %>%
+  na.omit()
+
+empleo.europa.top.arima <- empleo.europa.top.ts %>%
+  model(ARIMA(employment))
+
+empleo.europa.top.prediction <- empleo.europa.top.arima %>%
+  forecast(h="5 years")
+```
+
+#### El Dilema de la Migración: "Mi mejor escenario vs. Su peor escenario"
+
+Esta comparación responde a la pregunta clave: **¿Vale la pena quedarse en España o migrar a los principales destinos europeos?** Comparamos el techo de España (límite superior del intervalo de confianza) con el suelo de los países líderes en empleo juvenil —Países Bajos, Alemania, Austria, Dinamarca y Suecia— (límite inferior del intervalo de confianza).
+
+```{r}
+# Preparar datos España
+fc_espana <- empleo.espana.arima.prediction %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_espana)){
+  fc_espana$lower[k] <- fc_espana$.mean[k] - 1.28*sqrt(distributional::variance(fc_espana$employment[k]))
+  fc_espana$upper[k] <- fc_espana$.mean[k] + 1.28*sqrt(distributional::variance(fc_espana$employment[k]))
+}
+
+# Preparar datos Top Europa
+fc_europa <- empleo.europa.top.prediction %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_europa)){
+  fc_europa$lower[k] <- fc_europa$.mean[k] - 1.28*sqrt(distributional::variance(fc_europa$employment[k]))
+  fc_europa$upper[k] <- fc_europa$.mean[k] + 1.28*sqrt(distributional::variance(fc_europa$employment[k]))
+}
+
+# Convertir fechas
+espana_hist <- empleo.espana.ts %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+europa_hist <- empleo.europa.top.ts %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_espana <- fc_espana %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_europa <- fc_europa %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+# Crear gráfico con plotly
+plot_ly() %>%
+  # España - Observaciones históricas
+  add_lines(x = espana_hist$date, y = espana_hist$employment,
+            name = "España (Histórico)",
+            line = list(color = "#E74C3C")) %>%
+  # España - Intervalo de confianza
+  add_ribbons(x = fc_espana$date, ymin = fc_espana$lower, ymax = fc_espana$upper,
+              name = "España (80% IC)",
+              fillcolor = "rgba(231, 76, 60, 0.3)",
+              line = list(width = 0)) %>%
+  # España - Predicción
+  add_lines(x = fc_espana$date, y = fc_espana$.mean,
+            name = "España (Predicción)",
+            line = list(color = "#E74C3C", dash = "dash")) %>%
+  # Top Europa - Observaciones históricas
+  add_lines(x = europa_hist$date, y = europa_hist$employment,
+            name = "Top Europa (Histórico)",
+            line = list(color = "#27AE60")) %>%
+  # Top Europa - Intervalo de confianza
+  add_ribbons(x = fc_europa$date, ymin = fc_europa$lower, ymax = fc_europa$upper,
+              name = "Top Europa (80% IC)",
+              fillcolor = "rgba(39, 174, 96, 0.3)",
+              line = list(width = 0)) %>%
+  # Top Europa - Predicción
+  add_lines(x = fc_europa$date, y = fc_europa$.mean,
+            name = "Top Europa (Predicción)",
+            line = list(color = "#27AE60", dash = "dash")) %>%
+  layout(
+    title = list(text = "Dilema de la Migración: España vs Líderes Europeos<br><sub>Comparación con Países Bajos, Alemania, Austria, Dinamarca y Suecia</sub>"),
+    xaxis = list(title = "Año"),
+    yaxis = list(title = "Tasa de empleo juvenil (%)"),
+    hovermode = "x unified",
+    legend = list(
+      orientation = "h",
+      x = 0.5,
+      y = -0.15,
+      xanchor = "center",
+      yanchor = "top"
+    )
+  )
+```
+
+Esta visualización encapsula una de las narrativas más crudas del estudio: la **racionalidad matemática detrás de la decisión de migrar**. Al observar la evolución histórica, lo primero que impacta es el contraste entre la estabilidad y la volatilidad. Mientras que las regiones líderes de Europa (línea verde) navegan sobre una "velocidad de crucero" estable, manteniendo la ocupación juvenil consistentemente por encima del 60%, España (línea roja) dibuja una trayectoria de montaña rusa, profundamente vulnerable a los shocks económicos y tardando décadas en recuperar el terreno perdido tras cada crisis.
+
+Sin embargo, la revelación más inquietante reside en la proyección a futuro, representada por las áreas sombreadas. Estas zonas no marcan un destino fijo, sino el abanico de posibilidades (el intervalo de confianza): desde el escenario más pesimista hasta el más optimista.
+
+Lo que la gráfica demuestra es la **inexistencia de solapamiento** entre ambas realidades. Si observamos el límite superior de la sombra roja —el "techo" de España, que representa el mejor escenario económico posible para los próximos años— vemos que se queda corto frente al límite inferior de la sombra verde —el "suelo" de Europa, o su peor escenario probable—.
+
+Esto traduce el dilema de la migración a términos de pura probabilidad: un joven que decide quedarse en España, incluso asumiendo que la economía nacional funcione excepcionalmente bien (su mejor escenario), aspira a una tasa de empleo que sigue siendo inferior a la que encontraría en Europa incluso si allí las cosas fueran mal (su peor escenario). La gráfica confirma visualmente que migrar no es necesariamente una búsqueda de riqueza, sino una búsqueda de suelo: abandonar un entorno donde el éxito es incierto y limitado, para acceder a otro donde incluso el fracaso relativo ofrece una red de seguridad superior al mayor de los éxitos en origen.
+
+#### La Brecha de Género: "¿Caminamos por el mismo suelo?"
+
+Aquí analizamos si hombres y mujeres enfrentan la misma incertidumbre. Comparamos especialmente el límite inferior de los intervalos (el "suelo" de seguridad).
+
+```{r}
+# Preparar datos Mujeres
+fc_mujeres <- empleo.espana.sexo.prediction %>%
+  filter(sex == "F") %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_mujeres)){
+  fc_mujeres$lower[k] <- fc_mujeres$.mean[k] - 1.28*sqrt(distributional::variance(fc_mujeres$employment[k]))
+  fc_mujeres$upper[k] <- fc_mujeres$.mean[k] + 1.28*sqrt(distributional::variance(fc_mujeres$employment[k]))
+}
+
+# Preparar datos Hombres
+fc_hombres <- empleo.espana.sexo.prediction %>%
+  filter(sex == "M") %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_hombres)){
+  fc_hombres$lower[k] <- fc_hombres$.mean[k] - 1.28*sqrt(distributional::variance(fc_hombres$employment[k]))
+  fc_hombres$upper[k] <- fc_hombres$.mean[k] + 1.28*sqrt(distributional::variance(fc_hombres$employment[k]))
+}
+
+# Convertir fechas
+mujeres_hist <- empleo.espana.sexo.ts %>%
+  filter(sex == "F") %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+hombres_hist <- empleo.espana.sexo.ts %>%
+  filter(sex == "M") %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_mujeres <- fc_mujeres %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_hombres <- fc_hombres %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+# Crear gráfico con plotly
+plot_ly() %>%
+  # Mujeres - Observaciones históricas
+  add_lines(x = mujeres_hist$date, y = mujeres_hist$employment,
+            name = "Mujeres (Histórico)",
+            line = list(color = "#9B59B6")) %>%
+  # Mujeres - Intervalo de confianza
+  add_ribbons(x = fc_mujeres$date, ymin = fc_mujeres$lower, ymax = fc_mujeres$upper,
+              name = "Mujeres (80% IC)",
+              fillcolor = "rgba(155, 89, 182, 0.3)",
+              line = list(width = 0)) %>%
+  # Mujeres - Predicción
+  add_lines(x = fc_mujeres$date, y = fc_mujeres$.mean,
+            name = "Mujeres (Predicción)",
+            line = list(color = "#9B59B6", dash = "dash")) %>%
+  # Hombres - Observaciones históricas
+  add_lines(x = hombres_hist$date, y = hombres_hist$employment,
+            name = "Hombres (Histórico)",
+            line = list(color = "#3498DB")) %>%
+  # Hombres - Intervalo de confianza
+  add_ribbons(x = fc_hombres$date, ymin = fc_hombres$lower, ymax = fc_hombres$upper,
+              name = "Hombres (80% IC)",
+              fillcolor = "rgba(52, 152, 219, 0.3)",
+              line = list(width = 0)) %>%
+  # Hombres - Predicción
+  add_lines(x = fc_hombres$date, y = fc_hombres$.mean,
+            name = "Hombres (Predicción)",
+            line = list(color = "#3498DB", dash = "dash")) %>%
+  layout(
+    title = list(text = "Brecha de Género en el Empleo Juvenil<br><sub>Comparación del 'suelo de seguridad' entre hombres y mujeres</sub>"),
+    xaxis = list(title = "Año"),
+    yaxis = list(title = "Tasa de empleo juvenil (%)"),
+    hovermode = "x unified",
+    legend = list(
+      orientation = "h",
+      x = 0.5,
+      y = -0.15,
+      xanchor = "center",
+      yanchor = "top"
+    )
+  )
+```
+
+La comparación revela que **las mujeres no solo tienen tasas de empleo más bajas, sino que también enfrentan mayor incertidumbre** (zona morada más ancha). El límite inferior para mujeres está consistentemente por debajo del de hombres, lo que significa que en el peor escenario, las mujeres enfrentamos condiciones significativamente más precarias. No caminamos por el mismo suelo: el nuestro es más bajo y más inestable.
+
+#### La Angustia Juvenil: "El tamaño del miedo"
+
+Esta comparación cuantifica la incertidumbre según la edad. Un intervalo más amplio (zona morada más ancha) indica mayor incertidumbre sobre el futuro.
+
+```{r}
+# Preparar datos Y15-19
+fc_jovenes <- empleo.espana.edad.prediction %>%
+  filter(age == "Y15-19") %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_jovenes)){
+  fc_jovenes$lower[k] <- fc_jovenes$.mean[k] - 1.28*sqrt(distributional::variance(fc_jovenes$employment[k]))
+  fc_jovenes$upper[k] <- fc_jovenes$.mean[k] + 1.28*sqrt(distributional::variance(fc_jovenes$employment[k]))
+}
+
+# Preparar datos Y20-24
+fc_medios <- empleo.espana.edad.prediction %>%
+  filter(age == "Y20-24") %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_medios)){
+  fc_medios$lower[k] <- fc_medios$.mean[k] - 1.28*sqrt(distributional::variance(fc_medios$employment[k]))
+  fc_medios$upper[k] <- fc_medios$.mean[k] + 1.28*sqrt(distributional::variance(fc_medios$employment[k]))
+}
+
+# Preparar datos Y25-29
+fc_adultos <- empleo.espana.edad.prediction %>%
+  filter(age == "Y25-29") %>%
+  mutate(lower = NA, upper = NA)
+
+for(k in 1:nrow(fc_adultos)){
+  fc_adultos$lower[k] <- fc_adultos$.mean[k] - 1.28*sqrt(distributional::variance(fc_adultos$employment[k]))
+  fc_adultos$upper[k] <- fc_adultos$.mean[k] + 1.28*sqrt(distributional::variance(fc_adultos$employment[k]))
+}
+
+# Convertir fechas
+jovenes_hist <- empleo.espana.edad.ts %>%
+  filter(age == "Y15-19") %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+medios_hist <- empleo.espana.edad.ts %>%
+  filter(age == "Y20-24") %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+adultos_hist <- empleo.espana.edad.ts %>%
+  filter(age == "Y25-29") %>%
+  as_tibble() %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_jovenes <- fc_jovenes %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_medios <- fc_medios %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+fc_adultos <- fc_adultos %>%
+  mutate(date = as.Date(paste0(year, "-01-01")))
+
+# Crear gráfico con plotly
+plot_ly() %>%
+  # Y15-19 - Observaciones históricas
+  add_lines(x = jovenes_hist$date, y = jovenes_hist$employment,
+            name = "Y15-19 (Histórico)",
+            line = list(color = "#E67E22")) %>%
+  # Y15-19 - Intervalo de confianza
+  add_ribbons(x = fc_jovenes$date, ymin = fc_jovenes$lower, ymax = fc_jovenes$upper,
+              name = "Y15-19 (80% IC)",
+              fillcolor = "rgba(230, 126, 34, 0.3)",
+              line = list(width = 0)) %>%
+  # Y15-19 - Predicción
+  add_lines(x = fc_jovenes$date, y = fc_jovenes$.mean,
+            name = "Y15-19 (Predicción)",
+            line = list(color = "#E67E22", dash = "dash")) %>%
+  # Y20-24 - Observaciones históricas
+  add_lines(x = medios_hist$date, y = medios_hist$employment,
+            name = "Y20-24 (Histórico)",
+            line = list(color = "#9B59B6")) %>%
+  # Y20-24 - Intervalo de confianza
+  add_ribbons(x = fc_medios$date, ymin = fc_medios$lower, ymax = fc_medios$upper,
+              name = "Y20-24 (80% IC)",
+              fillcolor = "rgba(155, 89, 182, 0.3)",
+              line = list(width = 0)) %>%
+  # Y20-24 - Predicción
+  add_lines(x = fc_medios$date, y = fc_medios$.mean,
+            name = "Y20-24 (Predicción)",
+            line = list(color = "#9B59B6", dash = "dash")) %>%
+  # Y25-29 - Observaciones históricas
+  add_lines(x = adultos_hist$date, y = adultos_hist$employment,
+            name = "Y25-29 (Histórico)",
+            line = list(color = "#16A085")) %>%
+  # Y25-29 - Intervalo de confianza
+  add_ribbons(x = fc_adultos$date, ymin = fc_adultos$lower, ymax = fc_adultos$upper,
+              name = "Y25-29 (80% IC)",
+              fillcolor = "rgba(22, 160, 133, 0.3)",
+              line = list(width = 0)) %>%
+  # Y25-29 - Predicción
+  add_lines(x = fc_adultos$date, y = fc_adultos$.mean,
+            name = "Y25-29 (Predicción)",
+            line = list(color = "#16A085", dash = "dash")) %>%
+  layout(
+    title = list(text = "Angustia Juvenil: Incertidumbre según Grupo de Edad<br><sub>La amplitud de la zona morada representa el tamaño de la incertidumbre</sub>"),
+    xaxis = list(title = "Año"),
+    yaxis = list(title = "Tasa de empleo juvenil (%)"),
+    hovermode = "x unified",
+    legend = list(
+      orientation = "h",
+      x = 0.5,
+      y = -0.15,
+      xanchor = "center",
+      yanchor = "top"
+    )
+  )
+```
+
+La comparación de los tres grupos etarios revela un **gradiente de incertidumbre inversamente proporcional a la edad**:
+
+1. **Y15-19 (naranja)**: Zona de incertidumbre más amplia y tasas más bajas (~7-15%). Los adolescentes enfrentan la mayor volatilidad del mercado laboral, con una brecha dramática respecto a grupos mayores.
+
+2. **Y20-24 (morado)**: Grupo de transición con incertidumbre moderada (~35-50%). Representa el periodo universitario/formativo donde las oportunidades mejoran pero la estabilidad aún es limitada.
+
+3. **Y25-29 (verde)**: Mayor estabilidad con zona de incertidumbre más estrecha (~60-70%). Post-formación, las trayectorias son más predecibles, aunque la brecha con Y20-24 persiste.
+
+**Conclusión clave**: La angustia juvenil es matemáticamente cuantificable. Los más jóvenes no solo tienen menos oportunidades (tasas bajas), sino que enfrentan el doble de incertidumbre sobre su futuro. El miedo no es irracional; está respaldado por la evidencia estadística de mayor volatilidad en las trayectorias laborales tempranas.
+
+
+
+
+## Evaluación
+
+<!-- desarrollo de esta fase -->
+
+La evaluación crítica de los resultados obtenidos examina la robustez metodológica de los análisis aplicados, la coherencia interna entre los diferentes hallazgos y la correspondencia de los resultados con los objetivos planteados.
+
+**Triangulación de evidencia y validación cruzada**
+
+Una fortaleza fundamental del análisis radica en la convergencia de conclusiones obtenidas mediante técnicas independientes. La fractura territorial Norte-Sur que se identifica visualmente en las series temporales se confirma cuantitativamente en el análisis PCA, donde España aparece consistentemente en la zona de mediocridad con valores próximos a PC1≈0.15, mientras los países nórdicos ocupan la zona de excelencia con PC1<-0.3. Esta coherencia refuerza que no se trata de un artefacto metodológico sino de un patrón robusto que emerge independientemente del método aplicado.
+
+La descomposición STL valida adicionalmente que la destrucción de capacidad post-2008 es estructural y no coyuntural. El mercado laboral de 2024 opera en niveles permanentemente degradados respecto a 2007, lo cual se confirma mediante la tendencia estancada y las predicciones ARIMA que proyectan estancamiento en lugar de recuperación. El análisis multivariable revela correlaciones excepcionalmente altas entre segmentos demográficos, con valores que oscilan entre 0.93 y 0.95. Esta robustez se valida mediante la consistencia temporal de los patrones entre 2010 y 2024, y mediante el hecho de que la primera componente principal captura el 77% de la variabilidad total, confirmando la existencia de un factor dominante subyacente.
+
+No obstante, el PCA presenta un sesgo de supervivencia al utilizar 2024 como año de referencia. Esta elección, si bien garantiza actualidad, excluye países que no reportan datos actualizados, lo que potencialmente infraestima la magnitud de las desigualdades si precisamente los países con sistemas estadísticos menos robustos son también los de peor empleabilidad.
+
+**Validez de las predicciones ARIMA y refutación de hipótesis demográfica**
+
+Los modelos ARIMA generan predicciones a cinco años vista con intervalos de confianza al 80%, pero estas proyecciones deben interpretarse como extrapolaciones matemáticas de patrones históricos y no como pronósticos definitivos del futuro. Los intervalos de confianza se ensanchan progresivamente hasta alcanzar rangos de más o menos cinco a siete puntos porcentuales en 2029, lo que refleja honestidad metodológica pero limita la utilidad prescriptiva para el diseño de políticas. El supuesto de estabilidad estructural inherente a estos modelos resulta cuestionable en contextos de transformación económica acelerada como la digitalización o la transición energética.
+
+Un hallazgo robusto del análisis ARIMA es que los intervalos de confianza son sistemáticamente más amplios para mujeres que para hombres, y para el grupo de 15-19 años que para el de 25-29 años. Esta diferencia no es arbitraria sino que refleja patrones reales en los datos históricos, dado que las series de estos segmentos exhiben mayor varianza residual en la descomposición STL, lo que valida cuantitativamente la afirmación cualitativa de que enfrentan trayectorias laborales más erráticas.
+
+La descomposición STL permite refutar mediante prueba por contradicción la hipótesis del invierno demográfico compensatorio. Si la reducción de población juvenil estuviera inflando artificialmente las tasas de empleo, el componente tendencial debería mostrar crecimiento sostenido a partir de 2015 cuando el envejecimiento demográfico se acelera. Sin embargo, la tendencia permanece estancada en niveles degradados post-2008. La divergencia observada entre países con envejecimiento demográfico similar a España confirma adicionalmente que las políticas económicas y el tejido productivo importan más que la pirámide poblacional.
+
+**Limitaciones metodológicas y evaluación de objetivos**
+
+El análisis presenta tres restricciones metodológicas que condicionan el alcance de las conclusiones. En primer lugar, los modelos ARIMA en la memoria se ajustan sobre la serie completa sin reservar un conjunto de validación temporal que habría permitido evaluar el poder predictivo real comparando predicciones 2020-2024 con valores observados. En segundo lugar, todos los análisis realizados son descriptivos y predictivos pero no causales, de modo que identifican patrones sin explicar los mecanismos subyacentes que los generan al carecer de variables de control económicas. En tercer lugar, la presencia de COVID-19 en el periodo analizado introduce una discontinuidad estructural cuyo impacto de largo plazo no puede evaluarse completamente.
+
+**El tiempo de realización**
+
+Muchas de las horas del proyecto han sido dedicadas a inclusión y exclusión de diferentes datasets y manejo de los mismos, aparte de muchos replanteamientos del proyecto en general con cada adición o eliminación de los mismos. 
+Se podría haber tardado mucho menos si se hubiera tenido claro desde el principio el enfoque y los datos a utilizar, pero por motivos ajenos al desarrollo del proyecto este se ha visto realentizado y sin desarrollarse en un tiempo óptimo.
+
+Respecto a la correspondencia entre objetivos y resultados, el estudio logra plenamente cartografiar la desigualdad territorial y realizar benchmarking regional mediante las visualizaciones, el PCA y las series temporales. El objetivo de cuantificar la brecha demográfica y de género se alcanza parcialmente, dado que se cuantifican las brechas de nivel y volatilidad pero no se explican los mecanismos causales que las generan. El objetivo de validar el contexto de relevo generacional se logra metodológicamente mediante la refutación convincente de la hipótesis del invierno demográfico compensatorio, aunque la prueba sería más robusta con datos de población activa juvenil integrados directamente.
+
+En síntesis, el estudio alcanza sus objetivos descriptivos y exploratorios con solidez metodológica, pero las limitaciones inherentes a los datos agregados y la ausencia de variables de control impiden avanzar hacia conclusiones causales prescriptivas. Los hallazgos son robustos para diagnosticar el problema en términos de qué territorios fallan, cuánto y desde cuándo, pero resultan insuficientes para identificar soluciones específicas en términos de por qué fallan y qué políticas concretas podrían corregir el problema. Esta distinción entre capacidad diagnóstica robusta y capacidad prescriptiva limitada debe guiar tanto la interpretación de los resultados como la formulación del trabajo futuro.
+
+
+
+## Despliegue
+
+El despliegue del proyecto se realiza a través de dos productos principales que permiten comunicar los resultados de forma efectiva:
+
+### Memoria del proyecto
+
+Esta memoria documenta todo el proceso de análisis siguiendo la metodología CRISP-DM. Características principales:
+
+- **Formato HTML interactivo**: Permite explorar las gráficas mediante zoom, tooltips y filtros dinámicos.
+- **Reproducibilidad**: El código R está incluido y documentado para permitir la reproducción del análisis.
+- **Estructura clara**: Sigue un hilo conductor desde la comprensión del negocio hasta las conclusiones.
+
+### Cuadro de mandos interactivo
+
+Se ha desarrollado un cuadro de mandos con Shiny/Flexdashboard que permite la exploración interactiva de los datos de empleo juvenil europeo. El dashboard permite a usuarios sin conocimientos de programación realizar análisis complejos mediante controles visuales intuitivos.
+
+**Características del cuadro de mandos**:
+
+1. **Filtros dinámicos**: Permiten seleccionar nivel geográfico (NUTS 0/1/2), años, regiones, sexo y grupos de edad.
+
+2. **Visualizaciones interactivas**:
+   - Mapas coropléticos navegables con tooltips informativos
+   - Series temporales con zoom y paginación adaptativa
+   - Gráficos comparativos entre regiones
+
+3. **Análisis de atributos**:
+   - Matrices de correlación interactivas
+   - Análisis PCA con selección de componentes
+   - Atributos estandarizados y transformaciones
+
+4. **Comparativas con transformaciones**: Scatter plots con transformaciones Yeo-Johnson, logarítmicas y de raíz cuadrada para optimizar ajustes de regresión lineal.
+
+5. **Predicciones en tiempo real**: Generación de predicciones ARIMA configurables (automáticas o manuales) según los filtros seleccionados, con intervalos de confianza al 95%.
+
+**Páginas del cuadro de mandos**:
+
+- **Mapas Geográficos**: Visualización espacial de tasas de empleo juvenil por región
+- **Análisis Temporales**: Series temporales con paginación y filtros múltiples
+- **Análisis de Atributos**: PCA, correlaciones y estandarización
+- **Comparativa de Atributos**: Relaciones entre empleo masculino/femenino con transformaciones
+- **Predicciones**: Modelos ARIMA comparativos para dos regiones simultáneas
+
+**Infraestructura de despliegue**:
+
+El dashboard está implementado mediante flexdashboard con runtime Shiny, lo que permite reactividad completa: cada modificación en los controles actualiza automáticamente las visualizaciones sin recargar la página. Los datos se cargan mediante sistema de caché local (archivos `.rds`) para optimizar tiempos de inicialización. Las geometrías NUTS se obtienen directamente desde servidores GISCO de la Comisión Europea, garantizando compatibilidad con actualizaciones territoriales oficiales.
+
+**Limitaciones del despliegue actual**:
+
+- **Ejecución limitada**: Requiere contar con acceso al servidor privado de la ULPGC para poder acceder a él de manera online. 
+- **Ausencia de exportación**: No permite descargar gráficos o tablas filtradas. Incorporar botones de descarga potenciaría su uso como herramienta de reporting.
+- **Sin persistencia de estado**: Las selecciones se pierden al cerrar la sesión. Implementar parámetros URL permitiría compartir configuraciones específicas mediante enlaces.
+
+---
+
+Completado el ciclo completo de análisis según la metodología CRISP-DM —desde la comprensión del negocio hasta el despliegue de productos finales— **es el momento de sintetizar los hallazgos clave y extraer conclusiones de alto nivel**. Esta sección recoge los aprendizajes principales del proyecto, evalúa el cumplimiento de los objetivos planteados, y esboza las direcciones futuras que podrían continuar y ampliar este trabajo.
+
+****
+
+# Conclusiones y trabajo futuro
+
+## Conclusiones
+
+El estudio confirma la hipótesis de partida: el empleo juvenil europeo está estructurado por **una fractura territorial persistente** que trasciende los ciclos económicos. A nivel continental, la división Norte-Sur sitúa a España en una zona de mediocridad estructural. A nivel subnacional, Madrid y País Vasco operan como islas de convergencia europea, mientras Canarias, Extremadura y Andalucía conforman la periferia del estancamiento. La brecha entre comunidades líderes y rezagadas no se cierra en 25 años, evidenciando desventajas estructurales del modelo productivo territorial que ningún ciclo expansivo corrige.
+
+El análisis multivariable revela que **el empleo juvenil funciona como sistema integrado**: cuando un territorio falla, lo hace transversalmente en todos los segmentos demográficos. Sin embargo, los mercados débiles amplifican desigualdades: penalizan doblemente a las mujeres jóvenes y triplemente a las adolescentes de 15-19 años. La brecha de género no es solo de nivel sino de **volatilidad**: las mujeres enfrentan trayectorias más erráticas, con intervalos de confianza predictivos sistemáticamente más amplios que los hombres.
+
+El posicionamiento PCA confirma que España ocupa una zona de mediocridad que genera complacencia estadística ("no somos los peores") enmascarando infrautilización masiva del capital humano joven. La comparación con Portugal (estructura similar, mejores resultados) y la brecha Canarias-Baleares (dos archipiélagos turísticos, rendimientos divergentes) demuestran que la geografía no es destino; existen márgenes de mejora dependientes de decisiones políticas.
+
+La descomposición STL contradice la hipótesis del "invierno demográfico compensatorio": España y sus regiones exhiben **destrucción permanente de capacidad de absorción laboral post-2008** que ninguna reducción demográfica ha compensado. El mercado laboral de 2024 es estructuralmente más débil que el de 2007, confirmando estancamiento en niveles degradados. Esta degradación expulsa juventud hacia territorios funcionales, creando un círculo vicioso de declive demográfico-económico en la periferia.
+
+**Limitaciones**:
+
++ **Agregación de datos**: El uso de estadísticas agregadas a nivel NUTS 0 y NUTS 2 enmascara la heterogeneidad intra-regional, de modo que dos regiones con idéntica tasa de empleo juvenil pueden presentar distribuciones internas radicalmente distintas.
+
++ **Ausencia de variables de control**: El dataset carece de características individuales (nivel educativo, sector de empleo, tipo de contrato) y contextuales (PIB per cápita regional, inversión en políticas activas de empleo, estructura sectorial), lo que impide establecer relaciones causales y limita el análisis a la identificación de correlaciones y patrones espaciales.
+
++ **Cobertura temporal heterogénea**: No todas las regiones europeas NUTS 2 disponen de series temporales desde 1999, y diversos subgrupos de edad españoles (particularmente el rango 15-19 años) presentan registros incompletos en varias comunidades autónomas, lo que limita la comparabilidad de análisis temporales entre territorios.
+
++ **Cobertura NUTS 2 incompleta**: Países clave como Alemania o Francia carecen de desagregación NUTS 2 completa para todo el periodo analizado, lo que obliga al uso de datos a nivel nacional y diluye la capacidad de detectar heterogeneidad subnacional.
+
++ **Definición de empleo en Eurostat**: La métrica considera empleada a cualquier persona que haya trabajado al menos una hora en la semana de referencia, lo que enmascara situaciones de subempleo o precariedad extrema, dado que un contrato de dos horas semanales se contabiliza estadísticamente igual que una jornada completa indefinida.
+
+Estas restricciones no invalidan hallazgos principales pero **limitan la capacidad de prescribir políticas específicas** sin investigación complementaria con microdatos y variables causales.
+
+## Trabajo futuro
+
+<!-- Líneas de trabajo futuro, aspectos pendientes, posibles extensiones. -->
+
+Los hallazgos abren líneas de investigación para superar las restricciones metodológicas identificadas, articuladas en cuatro dimensiones: incorporación de variables explicativas, refinamiento de la granularidad territorial, ampliación del marco temporal y análisis de dimensiones complementarias.
+
+**Integración de variables de calidad del empleo y contexto económico**
+
+Cruzar el dataset actual con indicadores de temporalidad distinguiría regiones con empleo precario de aquellas con empleo de calidad. Incorporar sobrecualificación validaría la hipótesis de infrautilización del capital humano. Para avanzar hacia explicaciones causales, integrar PIB per cápita regional, inversión en políticas activas y estructura sectorial permitiría construir modelos que respondan: ¿Cuánto depende la empleabilidad canaria de su sobredependencia turística? ¿Qué retorno tienen las políticas activas en el norte de Europa vs España?
+
+**Desagregación territorial e intra-regional**
+
+Análisis NUTS 3 para regiones extensas (Andalucía, Castilla y León) validaría si la homogeneidad PCA se mantiene a nivel subregional. Cruzar con tipología urbano-rural cuantificaría la brecha ciudad-campo. Integrar datos del ISTAC (código `E30308B_000004` pero el ~latest, descargándolo del link: https://www3.gobiernodecanarias.org/istac/statistical-visualizer/visualizer/data.html?resourceType=dataset&agencyId=ISTAC&resourceId=E30308B_000004&version=%7Elatest#visualization/table) permitiría analizar con frecuencia trimestral las siete islas canarias desde 2002, revelando si la vulnerabilidad es transversal al archipiélago o concentrada en islas específicas. La comparación islas capitalinas vs periféricas vs orientales validaría hipótesis sobre tamaño demográfico, conectividad y especialización turística. La frecuencia trimestral detectaría estacionalidad turística invisibilizada en agregaciones anuales.
+
+**Ampliación temporal y construcción de series sintéticas**
+
+Reconstrucción retrospectiva mediante imputación espacial usando series NUTS 0 desde los 80 validaría si patrones de vulnerabilidad actuales preexistían a la crisis de 2008. Extensión predictiva multivariable integrando pirámides poblacionales proyectadas (2030-2050) respondería: ¿La jubilación boomer generará oportunidades reales o simplemente reducirá población activa sin mejorar tasas?
+
+**Dimensiones adicionales: migración, bienestar y transiciones**
+
+Cruzar empleo juvenil con saldos migratorios distinguiría "regiones que crean empleo" vs "regiones que roban empleo creado" (fuga de cerebros). Integrar European Quality of Life Survey cuantificaría el coste emocional de la precariedad estructural. Datos longitudinales (EU-SILC panel) rastrearían trayectorias individuales educación-empleo, identificando cuánto tardan jóvenes en encontrar primer empleo, cuántos contratos temporales acumulan antes de estabilidad, y qué factores actúan como aceleradores o barreras.
+
+Estas extensiones transformarían el diagnóstico actual (descripción de desigualdades) en investigación explicativa capaz de informar diseño de políticas públicas específicas por territorio y segmento demográfico.
+
+****
+
+## Anexo. Seguimiento temporal actividades del proyecto {.unnumbered}
+
+```{=html}
+<!-- Lo primero que hay que hacer es compartir en modo lectura la hoja de cálculo Google Sheet que habremos descargado del Campus Virtual para registrar las sesiones de trabajo. A continuación se sustituirá, debajo, el enlace que figura en la lectura del archivo (read_sheet) por el enlace compartido que has creado. 
+
+ES OBLIGATORIO TENER ACTUALIZADO ESTE APARTADO EN CADA ENTREGA DEL PROYECTO. 
+
+CADA SESIÓN DE TRABAJO SE DEBE REGISTRAR EN LA GOOGLE SHEET EN EL MOMENTO DE REALIZARSE. EN PARTICULAR EN UNA ENTREGA  DEL PROYECTO NO PUEDEN APARECER SESIONES DE TRABAJOS NUEVAS CON FECHAS ANTERIORES A LA ENTREGA ANTERIOR DEL PROYECTO. 
+-->
+```
+
+```{=html}
+<!-- 
+IMPORTANTE: La primera vez que ejecutes este chunk desde la consola de R se te pedirá gestionar una autorización para usar una cuenta Google. Es decir, en medio de la ejecución del chunk,  ve a la consola de R y ten en cuenta lo que se te pide. 
+-->
+```
+
+```{r}
+gs4_deauth()
+# IMPORTANTE: Asegúrate de que este enlace sea el de TU Google Sheet compartido en modo lectura
+SeguimientoActividadesProyecto <- read_sheet("YOUR_GOOGLE_SHEET_URL") %>%
+  as_tibble()
+```
+
+TOTAL HORAS TRABAJADAS EN EL PROYECTO : `r  round(sum(SeguimientoActividadesProyecto$MINUTES/60),digits=2)`
+
+```{r}
+actividades <- c("Introducción","Aportaciones del trabajo","Compresión del negocio","Comprensión de los datos","Preparación de los datos","Modelado","Evaluación","Despliegue","Conclusiones y Trabajo Futuro","Otros")
+p <- SeguimientoActividadesProyecto%>%
+  group_by(ACTIVITY)%>%
+   summarise(
+     HORAS=round(sum(MINUTES)/60,digits = 1)
+   )%>%
+  mutate(ACTIVITY=factor(ACTIVITY,levels=actividades)) %>% 
+  ggplot(aes(ACTIVITY,HORAS)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label=HORAS),size=3,colour = "blue",nudge_y = 0.2)+ 
+  theme(axis.text.x = element_text(angle = 45,hjust=1))+
+  labs(x="",y="HORAS TRABAJADAS",title = "TOTAL HORAS TRABAJADAS EN EL PROYECTO POR ACTIVIDAD")
+
+ggplotly(p)
+  
+ 
+```
+
+**DESGLOSE DETALLADO DE LAS SESIONES DE TRABAJO**
+
+```{r}
+SeguimientoActividadesProyecto%>% 
+  datatable(
+  options = list(
+    scrollX = TRUE,   # Scroll horizontal
+    scrollY = "400px", # Scroll vertical
+    paging = FALSE     # Desactiva paginación si quieres solo scroll
+  )
+)
+```

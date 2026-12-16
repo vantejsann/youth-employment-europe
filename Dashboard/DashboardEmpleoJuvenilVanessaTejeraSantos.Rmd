@@ -1,0 +1,1627 @@
+---
+title: "Empleo Juvenil en Europa"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: columns
+    vertical_layout: fill
+    theme: cosmo
+runtime: shiny
+---
+
+<style>
+/* Personalización del header */
+.navbar {
+  min-height: 45px !important;
+  height: 45px !important;
+  background-color: #2C3E50 !important;
+}
+
+.navbar-brand {
+  height: 45px !important;
+  padding: 10px 15px !important;
+  font-size: 18px !important;
+  color: #ECF0F1 !important;
+  font-weight: bold;
+}
+
+.navbar-nav > li > a {
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  line-height: 25px !important;
+  color: #ECF0F1 !important;
+}
+
+.section.sidebar {
+  top: 45px !important;
+  background-color: #F8F9FA;
+  border-right: 2px solid #DEE2E6;
+}
+
+.value-box {
+  border-radius: 8px;
+}
+</style>
+
+```{r global, include=FALSE}
+knitr::opts_chunk$set(
+  warning = FALSE,
+  message = FALSE,
+  echo = FALSE,
+  cache = FALSE
+)
+```
+
+```{r librerias, include=FALSE}
+# Librerías principales
+library(flexdashboard)
+library(shiny)
+library(tidyverse)
+library(plotly)
+library(highcharter)
+library(fpp3)  # Incluye tsibble, fable, feasts
+library(urca)  # Necesario para ARIMA (fable)
+library(leaflet)
+library(geojsonio)
+library(openxlsx)
+library(RColorBrewer)
+library(eurostat)
+
+# Asociar funciones para evitar conflictos
+select <- dplyr::select
+mutate <- dplyr::mutate
+filter <- dplyr::filter
+group_by <- dplyr::group_by
+summarise <- dplyr::summarise
+arrange <- dplyr::arrange
+rename <- dplyr::rename
+selectInput <- shiny::selectInput
+
+# Cargar utilidades
+source("utilidades.R")
+
+# Theme por defecto para gráficas
+theme_set(theme_minimal(base_size = 12))
+```
+
+```{r funciones-auxiliares, include=FALSE}
+# Cálculo de la transformación de Yeo-Johnson a partir de un vector y un valor de lambda
+yeo.johnson <- function(y, lambda) {
+  y_t <- numeric(length(y))
+
+  # Para y >= 0
+  pos_idx <- which(y >= 0)
+  if (lambda == 0) {
+    y_t[pos_idx] <- log(y[pos_idx] + 1)
+  } else {
+    y_t[pos_idx] <- ((y[pos_idx] + 1)^lambda - 1) / lambda
+  }
+
+  # Para y < 0
+  neg_idx <- which(y < 0)
+  if (lambda == 2) {
+    y_t[neg_idx] <- -log(-y[neg_idx] + 1)
+  } else {
+    y_t[neg_idx] <- -(((-y[neg_idx] + 1)^(2 - lambda) - 1) / (2 - lambda))
+  }
+
+  return(y_t)
+}
+
+# Estimación óptima de lambda para la transformación de Yeo-Johnson
+optimize.yeojohnson.R2 <- function(x, y, lambda_range = c(-1, 1.9)) {
+  # Función objetivo: R² negativo (porque optimize minimiza)
+  r2_neg <- function(lambda) {
+    y_t <- yeo.johnson(y, lambda)
+    modelo <- lm(y_t ~ x)
+    return(-summary(modelo)$r.squared)  # queremos maximizar R²
+  }
+
+  # Optimización de lambda
+  opt <- optimize(r2_neg, interval = lambda_range)
+
+  # Se retorna el valor óptimo de lambda
+  return(opt$minimum)
+}
+
+# Función para crear nombres legibles de atributos
+crear_nombre_atributo <- function(metrica, sexo, edad) {
+  # Traducir métrica
+  nombre_metrica <- case_when(
+    metrica == "empleo" ~ "Empleo",
+    TRUE ~ metrica
+  )
+
+  # Traducir sexo
+  nombre_sexo <- case_when(
+    sexo == "M" ~ "Masculino",
+    sexo == "F" ~ "Femenino",
+    sexo == "T" ~ "Total",
+    TRUE ~ sexo
+  )
+
+  # Traducir edad
+  nombre_edad <- case_when(
+    edad == "Y15-29" ~ "15-29 años",
+    edad == "Y15-19" ~ "15-19 años",
+    edad == "Y20-24" ~ "20-24 años",
+    edad == "Y25-29" ~ "25-29 años",
+    TRUE ~ edad
+  )
+
+  # Construir nombre completo
+  paste0(nombre_metrica, " ", nombre_sexo, " (", nombre_edad, ")")
+}
+
+# Función para traducir nombres de transformaciones
+traducir_transformacion <- function(transformacion) {
+  case_when(
+    transformacion == "none" ~ "Sin transformación",
+    transformacion == "sqrt" ~ "Raíz cuadrada",
+    transformacion == "log" ~ "Logaritmo",
+    transformacion == "YeoJohnson" ~ "Yeo-Johnson (optimizado)",
+    TRUE ~ transformacion
+  )
+}
+
+# Función para códigos NUTS
+NUTS0_codes <- c("EL", "ES", "FI", "FR", "HR", "HU", "IE", "IS", "AL", "AT", "BA",
+                 "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "IT", "LI", "LT",
+                 "LU", "LV", "ME", "MK", "MT", "NL", "NO", "PL", "PT", "RO", "RS",
+                 "SE", "SI", "SK", "TR", "UA", "XK")
+
+NUTS1_codes <- c("DEA", "DEB", "DEC", "DED", "DEE", "DEF", "DEG", "DK0", "EE0",
+                 "EL3", "EL4", "EL5", "EL6", "ES1", "ES2", "ES3", "ES4", "ES5",
+                 "ES6", "ES7", "FI1", "AL0", "AT1", "AT2", "AT3", "BA0", "BE1",
+                 "BE2", "BE3", "BG3", "BG4", "CH0", "CY0", "CZ0", "HR0", "HU1",
+                 "HU2", "HU3", "IE0", "IS0", "ITC", "ITF", "ITG", "ITH", "ITI",
+                 "LI0", "XK0", "LT0", "LU0", "LV0", "ME0", "MK0", "MT0", "NL1",
+                 "NL2", "NL3", "NL4", "NO0", "PL2", "PL4", "PL5", "PL6", "PL7",
+                 "PL8", "PL9", "PT1", "PT2", "PT3", "RO1", "RO2", "RO3", "RO4",
+                 "RS1", "RS2", "SE1", "SE2", "SE3", "SI0", "SK0", "TR1", "TR2",
+                 "TR3", "TR4", "TR5", "TR6", "TR7", "TR8", "TR9", "TRA", "TRB",
+                 "TRC", "FI2", "FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG",
+                 "FRH", "FRI", "FRJ", "FRK", "FRL", "FRM", "FRY", "DE1", "DE2",
+                 "DE3", "DE4", "DE5", "DE6", "DE7", "DE8", "DE9")
+
+NUTS.computation <- function(s) {
+  if (substr(s, 1, 2) %in% c("EU", "EA", "EF", "CC", "OE", "G2", "G7")) return(s)
+  if (nchar(s) == 2 & s %in% NUTS0_codes) return("0")
+  if (nchar(s) == 3 & s %in% NUTS1_codes) return("1")
+  if (nchar(s) == 4) return("2")
+  if (nchar(s) == 5) return("3")
+  return("OTHERS")
+}
+
+# Función para mapas coropléticos
+MapaCoropletico <- function(geoj, value, region_labels, legend_title, color_palette = "YlGnBu") {
+  value_clean <- value[!is.na(value)]
+  n_unique <- length(unique(value_clean))
+  n_bins <- min(7, max(3, n_unique))
+
+  pal <- colorBin(color_palette, domain = value, bins = n_bins, na.color = "#CCCCCC")
+
+  p <- geoj %>%
+    leaflet() %>%
+    setView(lng = 10, lat = 50, zoom = 4) %>%
+    addProviderTiles(providers$Esri.WorldGrayCanvas) %>%
+    addPolygons(
+      fillColor = ~pal(value),
+      weight = 1.5,
+      opacity = 1,
+      color = "white",
+      dashArray = "2",
+      fillOpacity = 0.75,
+      highlightOptions = highlightOptions(
+        weight = 3,
+        color = "#E74C3C",
+        fillOpacity = 0.9,
+        bringToFront = TRUE
+      ),
+      label = region_labels,
+      labelOptions = labelOptions(
+        style = list("font-weight" = "normal", padding = "3px 8px"),
+        textsize = "13px",
+        direction = "auto"
+      )
+    ) %>%
+    addLegend(
+      "bottomright",
+      pal = pal,
+      values = value,
+      title = legend_title,
+      opacity = 0.8
+    )
+
+  return(p)
+}
+
+# Función para formatear números
+format_number <- function(x, decimals = 1) {
+  if (is.na(x)) return("N/A")
+  case_when(
+    x >= 1e6 ~ paste0(round(x/1e6, decimals), "M"),
+    x >= 1e3 ~ paste0(round(x/1e3, decimals), "K"),
+    TRUE ~ as.character(round(x, decimals))
+  )
+}
+
+# Función para matriz de correlación
+plot_correlation <- function(cor_matrix, show_values = TRUE) {
+  cor_data <- as.data.frame(as.table(cor_matrix))
+  names(cor_data) <- c("Var1", "Var2", "Correlation")
+
+  p <- ggplot(cor_data, aes(Var1, Var2, fill = Correlation)) +
+    geom_tile(color = "white") +
+    scale_fill_gradient2(low = "#E74C3C", high = "#27AE60", mid = "white",
+                         midpoint = 0, limit = c(-1, 1), space = "Lab",
+                         name = "Correlación") +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1),
+          axis.title.x = element_blank(),
+          axis.title.y = element_blank(),
+          panel.grid.major = element_blank()) +
+    coord_fixed()
+
+  if (show_values) {
+    p <- p + geom_text(aes(label = round(Correlation, 2)), size = 3)
+  }
+
+  ggplotly(p) %>%
+    layout(showlegend = TRUE)
+}
+```
+
+```{r carga-datos-principales, include=FALSE}
+# Dataset: Youth employment rate (yth_empl_030)
+data_file_1 <- "data/eurostat_yth_empl_030.rds"
+
+if (file.exists(data_file_1)) {
+  message("Cargando yth_empl_030 desde cache...")
+  yth_empl <- readRDS(data_file_1)
+} else {
+  message("Descargando yth_empl_030 de Eurostat...")
+  if (!dir.exists("data")) dir.create("data")
+  yth_empl <- get_eurostat("yth_empl_030", time_format = "date") %>%
+    as_tibble() %>%
+    arrange(TIME_PERIOD, geo)
+  saveRDS(yth_empl, data_file_1)
+}
+
+message("Datos principales cargados correctamente")
+message("yth_empl_030: ", nrow(yth_empl), " observaciones")
+```
+
+```{r procesamiento-datos, include=FALSE}
+# ==============================================================================
+# PROCESAMIENTO Y PREPARACIÓN DE DATOS
+# ==============================================================================
+
+# Procesar dataset principal: Youth Employment
+yth_empl_proc <- yth_empl %>%
+  mutate(
+    year = as.numeric(format(TIME_PERIOD, "%Y")),
+    NUTS = sapply(geo, NUTS.computation)
+  ) %>%
+  filter(NUTS %in% c("0", "1", "2", "EU27_2020", "EA")) %>%
+  # Filtrar solo los grupos de edad deseados
+  filter(age %in% c("Y15-19", "Y20-24", "Y25-29", "Y15-29")) %>%
+  left_join(
+    get_eurostat_dic("geo") %>% rename(geo = code_name, region_name = full_name),
+    by = "geo"
+  ) %>%
+  relocate(region_name, .after = geo) %>%
+  relocate(NUTS, .before = geo)
+
+# Simplificar nombres de regiones
+yth_empl_proc <- yth_empl_proc %>%
+  mutate(region_name = case_when(
+    region_name == "European Union - 27 countries (from 2020)" ~ "EU27",
+    region_name == "Switzerland" ~ "Suisse",
+    TRUE ~ region_name
+  ))
+
+# ==============================================================================
+# PREPARACIÓN DE DATOS PARA EL DASHBOARD
+# ==============================================================================
+
+# Renombrar para mantener compatibilidad con el código del dashboard
+datos_combinados <- yth_empl_proc %>%
+  rename(tasa_empleo = values)
+
+# Crear códigos de regiones locales (España y Canarias)
+LocalRegionsCodes <- c("ES", "ES7", "ES70", "ES703", "ES704", "ES705",
+                       "ES706", "ES707", "ES708", "ES709")
+
+LocalRegionsFullNames <- c("Spain", "Canarias", "Canarias", "El Hierro",
+                           "Fuerteventura", "Gran Canaria", "La Gomera",
+                           "La Palma", "Lanzarote", "Tenerife")
+
+LocalRegions <- tibble(
+  geo = LocalRegionsCodes,
+  full_name = LocalRegionsFullNames
+)
+
+# Crear vectores ordenados de regiones por NUTS (sin modificaciones)
+NUTS0.Regions <- yth_empl_proc %>%
+  filter(NUTS == "0", year == max(year, na.rm = TRUE), sex == "T", age == "Y15-29") %>%
+  arrange(desc(values)) %>%
+  pull(region_name) %>%
+  unique()
+
+NUTS1.Regions <- yth_empl_proc %>%
+  filter(NUTS == "1", year == max(year, na.rm = TRUE), sex == "T", age == "Y15-29") %>%
+  arrange(desc(values)) %>%
+  pull(region_name) %>%
+  unique()
+
+NUTS2.Regions <- yth_empl_proc %>%
+  filter(NUTS == "2", year == max(year, na.rm = TRUE), sex == "T", age == "Y15-29") %>%
+  arrange(desc(values)) %>%
+  pull(region_name) %>%
+  unique()
+
+# Años disponibles
+years_available <- sort(unique(yth_empl_proc$year), decreasing = TRUE)
+
+# Grupos de edad disponibles (solo los 4 seleccionados)
+grupos_edad_empleo <- c("15-29 años" = "Y15-29",
+                        "15-19 años" = "Y15-19",
+                        "20-24 años" = "Y20-24",
+                        "25-29 años" = "Y25-29")
+```
+
+```{r carga-geometrias, include=FALSE}
+# ==============================================================================
+# CARGA DE GEOMETRÍAS PARA MAPAS
+# ==============================================================================
+
+# NUTS 0 (Países)
+geoj0_url <- "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_20M_2024_4326_LEVL_0.geojson"
+geoj0 <- geojson_read(geoj0_url, what = "sp")
+geoj0.tb <- geoj0 %>% as_tibble()
+
+# NUTS 1 (Regiones principales)
+geoj1_url <- "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_20M_2024_4326_LEVL_1.geojson"
+geoj1 <- geojson_read(geoj1_url, what = "sp")
+geoj1.tb <- geoj1 %>% as_tibble()
+
+# NUTS 2 (Regiones intermedias)
+geoj2_url <- "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_20M_2024_4326_LEVL_2.geojson"
+geoj2 <- geojson_read(geoj2_url, what = "sp")
+geoj2.tb <- geoj2 %>% as_tibble()
+
+message("Geometrías cargadas correctamente")
+```
+
+
+# Mapas Geográficos {data-icon="fa-map"}
+
+Column {.sidebar data-width=300}
+-----------------------------------------------------------------------
+
+### Configuración del Mapa
+
+```{r filtros-mapas}
+selectInput(
+  "nivel_geografico_map",
+  "Nivel geográfico:",
+  choices = c("NUTS 0" = "0",
+              "NUTS 1" = "1",
+              "NUTS 2" = "2"),
+  selected = "0"
+)
+
+selectInput(
+  "year_map",
+  "Año:",
+  choices = years_available,
+  selected = max(years_available)
+)
+
+hr()
+
+selectInput(
+  "sex_map",
+  "Sexo:",
+  choices = c("Total" = "T", "Mujeres" = "F", "Hombres" = "M"),
+  selected = "T"
+)
+
+selectInput(
+  "age_map",
+  "Grupo de Edad:",
+  choices = grupos_edad_empleo,
+  selected = "Y15-29"
+)
+
+hr()
+
+```
+
+```{r edad-map-dinamico, eval=FALSE, include=FALSE}
+# Código obsoleto - selector dinámico no necesario
+# Se mantiene solo grupos_edad_empleo
+  # Mantener selección si está disponible, sino usar el primero
+  selected_value <- if (!is.null(input$age_map) && input$age_map %in% grupos_edad) {
+    input$age_map
+  } else {
+    grupos_edad[1]
+  }
+
+  selectInput(
+    "age_map",
+    "Grupo de Edad:",
+    choices = grupos_edad,
+    selected = selected_value
+  )
+})
+```
+
+```{r tabla-mapas}
+  renderTable({
+    # Convertir año a numérico
+    year_selected <- as.numeric(input$year_map)
+
+    # Filtrar datos según selección
+    tb <- datos_combinados %>%
+      filter(
+        NUTS == input$nivel_geografico_map,
+        year == year_selected,
+        sex == input$sex_map,
+        age == input$age_map,
+        !is.na(tasa_empleo)
+      ) %>%
+      arrange(desc(tasa_empleo)) %>%
+      select(region_name, tasa_empleo) %>%
+      rename(Región = region_name, `Tasa de Empleo (%)` = tasa_empleo)
+
+    tb %>%
+      mutate(`Tasa de Empleo (%)` = round(`Tasa de Empleo (%)`, 2))
+  })
+```
+
+Column
+-----------------------------------------------------------------------
+
+### Mapa Interactivo
+
+```{r mapa-coropletico}
+leaflet::renderLeaflet({
+  # Convertir año a numérico
+  year_selected <- as.numeric(input$year_map)
+
+  # Seleccionar geometría según nivel geográfico
+  geoj <- if (input$nivel_geografico_map == "0") {
+    geoj0
+  } else if (input$nivel_geografico_map == "1") {
+    geoj1
+  } else {
+    geoj2
+  }
+
+  geoj.tb <- as_tibble(geoj)
+
+  # Filtrar datos combinados para el mapa
+  datos_mapa <- datos_combinados %>%
+    filter(
+      NUTS == input$nivel_geografico_map,
+      year == year_selected,
+      sex == input$sex_map,
+      age == input$age_map
+    )
+
+  # Unir con geometría
+  tb <- geoj.tb %>%
+    left_join(datos_mapa, by = c("NUTS_ID" = "geo"))
+
+  # Preparar valores para el mapa
+  valores <- tb$tasa_empleo
+  etiquetas <- paste(
+    "<strong>", tb$region_name, "</strong><br>",
+    "Tasa de Empleo: ", round(valores, 1), "%"
+  ) %>%
+    lapply(shiny::HTML)
+  legend_title <- "Tasa de Empleo (%)"
+
+  # Crear mapa
+  MapaCoropletico(geoj, valores, etiquetas, legend_title, "YlGnBu")
+})
+```
+
+
+# Análisis Temporales {data-icon="fa-line-chart"}
+
+Column {.sidebar data-width=240}
+-----------------------------------------------------------------------
+
+### Configuración de Análisis
+
+```{r filtros-series}
+# Selector de nivel geográfico (NUTS) - NO MÚLTIPLE
+selectInput(
+  "nivel_geografico_series",
+  "Nivel geográfico:",
+  choices = c("NUTS 0" = "0",
+              "NUTS 1" = "1",
+              "NUTS 2" = "2"),
+  selected = "0",
+  multiple = FALSE
+)
+
+hr()
+
+# Checkbox para mostrar todas las regiones o seleccionar específicas
+checkboxInput(
+  "todas_regiones_series",
+  "Mostrar todas las regiones",
+  value = TRUE
+)
+
+# Selector dinámico de regiones (aparece cuando todas_regiones_series = FALSE)
+uiOutput("selector_regiones_series")
+
+hr()
+
+selectInput(
+  "sex_series",
+  "Sexo:",
+  choices = c("Ambos sexos" = "T", "Mujeres" = "F", "Hombres" = "M"),
+  selected = "T",
+  multiple = TRUE
+)
+
+selectInput(
+  "age_series",
+  "Grupo de Edad:",
+  choices = grupos_edad_empleo,
+  selected = "Y15-29",
+  multiple = TRUE
+)
+
+hr()
+
+HTML("<b>VENTANA GRÁFICOS:</b>")
+
+# Control del número de columnas
+div(
+  style = "display: flex; align-items: center; gap: 5px; margin-top: 10px;",
+  tags$label("Nº columnas:", style = "margin: 0; font-size: 11px;"),
+  numericInput(
+    "ncol_series",
+    label = NULL,
+    value = 3,
+    min = 1,
+    max = 6,
+    step = 1,
+    width = "70px"
+  )
+)
+
+# Control del número de filas
+div(
+  style = "display: flex; align-items: center; gap: 20px; margin-top: 5px;",
+  tags$label("Nº filas:", style = "margin: 0; font-size: 11px;"),
+  numericInput(
+    "nrow_series",
+    label = NULL,
+    value = 4,
+    min = 1,
+    max = 8,
+    step = 1,
+    width = "70px"
+  )
+)
+
+hr()
+
+# Opción de escala libre en Y
+checkboxInput(
+  "escala_libre_series",
+  "Escala eje Y libre",
+  value = FALSE
+)
+
+# Paginación dinámica
+uiOutput("control_paginacion_series")
+
+hr()
+
+hr()
+
+HTML("<p style='font-size:10px; line-height:1.3; color:#666;'>
+<b>Series temporales:</b> Evolución del empleo juvenil a lo largo del tiempo.
+</p>")
+```
+
+```{r selector-dinamico-regiones}
+# Renderizar dinámicamente el selector de regiones cuando todas_regiones_series = FALSE
+output$selector_regiones_series <- renderUI({
+  if (!input$todas_regiones_series) {
+    if (input$nivel_geografico_series == "0") {
+      regiones <- NUTS0.Regions
+      selected_default <- c("EU27", "Spain", "Germany", "France", "Italy", "Netherlands")
+    } else if (input$nivel_geografico_series == "1") {
+      regiones <- NUTS1.Regions
+      selected_default <- c("EU27", "Spain", "Canarias", "Comunidad de Madrid", "Cataluña", "Andalucía")
+    } else {
+      regiones <- NUTS2.Regions
+      selected_default <- c("EU27", "Spain", "Canarias", "Barcelona", "Madrid", "Sevilla")
+    }
+
+    selectInput(
+      "regiones_series",
+      "Seleccionar regiones:",
+      choices = regiones,
+      selected = selected_default,
+      multiple = TRUE
+    )
+  }
+})
+```
+
+```{r control-paginacion-dinamico}
+# Renderizar dinámicamente el control de paginación con cálculo de páginas totales
+output$control_paginacion_series <- renderUI({
+  # Valores por defecto si no existen aún los inputs
+  ncol <- if (!is.null(input$ncol_series)) input$ncol_series else 3
+  nrow <- if (!is.null(input$nrow_series)) input$nrow_series else 4
+  pagina_actual <- if (!is.null(input$pagina_series)) input$pagina_series else 1
+
+  # Calcular total de regiones según el modo y nivel NUTS
+  if (!is.null(input$todas_regiones_series) && !input$todas_regiones_series &&
+      !is.null(input$regiones_series)) {
+    # Modo: regiones seleccionadas
+    total_regiones <- length(input$regiones_series)
+  } else {
+    # Modo: todas las regiones según NUTS
+    if (is.null(input$nivel_geografico_series) || input$nivel_geografico_series == "0") {
+      total_regiones <- length(NUTS0.Regions)
+    } else if (input$nivel_geografico_series == "1") {
+      total_regiones <- length(NUTS1.Regions)
+    } else {
+      total_regiones <- length(NUTS2.Regions)
+    }
+  }
+
+  # Calcular gráficas por página y total de páginas
+  graficas_por_pagina <- ncol * nrow
+  total_paginas <- ceiling(total_regiones / graficas_por_pagina)
+
+  # Asegurar que total_paginas sea al menos 1
+  total_paginas <- max(1, total_paginas)
+
+  # Asegurar que pagina_actual no exceda total_paginas
+  pagina_actual <- min(pagina_actual, total_paginas)
+
+  # Crear el control de paginación
+  numericInput(
+    "pagina_series",
+    paste0("Página regiones mostradas (", pagina_actual, "/", total_paginas, "):"),
+    value = pagina_actual,
+    min = 1,
+    max = total_paginas,
+    step = 1
+  )
+})
+```
+
+```{r reactive-series}
+# Gestión dinámica de interacciones entre filtros
+
+# Cuando cambia nivel_geografico_series, actualizar regiones disponibles
+observeEvent(input$nivel_geografico_series, {
+  # Resetear página a 1
+  updateNumericInput(session, "pagina_series", value = 1)
+
+  # Volver al modo "todas las regiones"
+  updateCheckboxInput(session, "todas_regiones_series", value = TRUE)
+
+  # Actualizar las regiones disponibles según NUTS seleccionado
+  # (solo relevante cuando todas_regiones_series = FALSE)
+  if (input$nivel_geografico_series == "0") {
+    updateSelectInput(session, "regiones_series", choices = NUTS0.Regions)
+    updateSelectInput(session, "regiones_series",
+                     selected = c("EU27", "Spain", "Germany", "France", "Italy", "Netherlands"))
+  } else if (input$nivel_geografico_series == "1") {
+    updateSelectInput(session, "regiones_series", choices = NUTS1.Regions)
+    updateSelectInput(session, "regiones_series",
+                     selected = c("EU27", "Spain", "Canarias", "Comunidad de Madrid", "Cataluña", "Andalucía"))
+  } else if (input$nivel_geografico_series == "2") {
+    updateSelectInput(session, "regiones_series", choices = NUTS2.Regions)
+    updateSelectInput(session, "regiones_series",
+                     selected = c("EU27", "Spain", "Canarias", "Barcelona", "Madrid", "Sevilla"))
+  }
+})
+
+# Cuando cambia todas_regiones_series, ajustar número de columnas
+observeEvent(input$todas_regiones_series, {
+  if (input$todas_regiones_series) {
+    updateNumericInput(session, "ncol_series", value = 3)
+  } else {
+    updateNumericInput(session, "ncol_series", value = 2)
+  }
+  # Resetear página al cambiar modo
+  updateNumericInput(session, "pagina_series", value = 1)
+})
+
+# Cuando cambian ncol_series o nrow_series, resetear página
+observeEvent(c(input$ncol_series, input$nrow_series), {
+  updateNumericInput(session, "pagina_series", value = 1)
+}, ignoreInit = TRUE)
+```
+
+Column {.tabset}
+-----------------------------------------------------------------------
+
+### Series Temporales (Paginadas)
+
+```{r plot-series-paginadas}
+renderPlotly({
+  # Filtrar por edad (múltiples valores)
+  tb <- datos_combinados %>%
+    filter(age %in% input$age_series)
+
+  # Filtrar por sexo (múltiples valores)
+  tb <- tb %>%
+    filter(sex %in% input$sex_series)
+
+  # Número de gráficas por página
+  NPlotsPerPage <- input$ncol_series * input$nrow_series
+  PageInit <- (input$pagina_series - 1) * NPlotsPerPage + 1
+  PageEnd <- input$pagina_series * NPlotsPerPage
+
+  # Filtrar por geo.name (región)
+  if (!input$todas_regiones_series && !is.null(input$regiones_series)) {
+    # Modo: regiones seleccionadas manualmente
+    tb <- tb %>%
+      filter(region_name %in% input$regiones_series) %>%
+      mutate(region_name = factor(region_name, levels = input$regiones_series))
+  } else {
+    # Modo: todas las regiones con paginación
+    if (input$nivel_geografico_series == "0") {
+      tb <- tb %>%
+        filter(NUTS == "0") %>%
+        filter(region_name %in% NUTS0.Regions[PageInit:PageEnd]) %>%
+        mutate(region_name = factor(region_name, levels = NUTS0.Regions))
+    }
+    if (input$nivel_geografico_series == "1") {
+      tb <- tb %>%
+        filter(NUTS == "1") %>%
+        filter(region_name %in% NUTS1.Regions[PageInit:PageEnd]) %>%
+        mutate(region_name = factor(region_name, levels = NUTS1.Regions))
+    }
+    if (input$nivel_geografico_series == "2") {
+      tb <- tb %>%
+        filter(NUTS == "2") %>%
+        filter(region_name %in% NUTS2.Regions[PageInit:PageEnd]) %>%
+        mutate(region_name = factor(region_name, levels = NUTS2.Regions))
+    }
+  }
+
+  # Verificar que hay datos
+  req(nrow(tb) > 0)
+
+  # Convertir códigos de sexo a texto legible para la leyenda
+  tb <- tb %>%
+    mutate(sexo_texto = case_when(
+      sex == "T" ~ "Ambos",
+      sex == "F" ~ "Mujer",
+      sex == "M" ~ "Hombre",
+      TRUE ~ sex
+    ))
+
+  # Crear variable de interacción para diferenciar líneas (Sexo/Edad)
+  tb <- tb %>%
+    mutate(`Sexo/Edad` = interaction(sexo_texto, age, sep = "/"))
+
+  # Definir escala del eje Y
+  scale_y <- ifelse(input$escala_libre_series, "free_y", "fixed")
+
+  # Construir gráfica
+  p <- tb %>%
+    ggplot(aes(x = year, y = tasa_empleo, color = `Sexo/Edad`)) +
+    geom_line(linewidth = 0.9) +
+    facet_wrap(~region_name, scales = scale_y, ncol = input$ncol_series) +
+    labs(x = "", y = "Tasa de Empleo (%)") +
+    theme_minimal() +
+    theme(
+      legend.position = "bottom",
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
+      strip.text = element_text(size = 9, face = "bold"),
+      legend.text = element_text(size = 8)
+    )
+
+  ggplotly(p)
+})
+```
+
+
+# Análisis de Atributos {data-icon="fa-bar-chart"}
+
+Column {.sidebar data-width=240}
+-----------------------------------------------------------------------
+
+### Configuración
+
+```{r filtros-atributos}
+selectInput(
+  "year_atributos",
+  "Año para análisis:",
+  choices = years_available,
+  selected = max(years_available),
+  multiple = FALSE
+)
+
+selectInput(
+  "nivel_geografico_atributos",
+  "Nivel geográfico:",
+  choices = c("NUTS 0" = "0",
+              "NUTS 1" = "1",
+              "NUTS 2" = "2"),
+  selected = "0"
+)
+```
+
+Column {.tabset}
+-----------------------------------------------------------------------
+
+```{r prep-datos-atributos}
+# Función reactive para preparar datos en formato wide para análisis de atributos
+datos_atributos_wide <- reactive({
+  # Crear tabla wide con un atributo por cada combinación de sexo y edad
+
+  # Preparar datos de empleo (solo Masculino y Femenino)
+  resultado <- datos_combinados %>%
+    filter(
+      NUTS == input$nivel_geografico_atributos,
+      year == input$year_atributos,
+      sex %in% c("M", "F"),  # Solo Masculino y Femenino, excluir Total
+      !is.na(tasa_empleo)
+    ) %>%
+    mutate(atributo = crear_nombre_atributo("empleo", sex, age)) %>%
+    select(region_name, atributo, tasa_empleo) %>%
+    distinct(region_name, atributo, .keep_all = TRUE) %>%  # Eliminar duplicados
+    pivot_wider(names_from = atributo, values_from = tasa_empleo) %>%
+    filter(!is.na(region_name)) %>%
+    na.omit()  # Eliminar filas con NA
+
+  return(resultado)
+})
+```
+
+### Atrbutos Originales
+
+```{r tabla-atributos}
+# Mostrar tabla de datos
+renderTable({
+  datos_wide <- datos_atributos_wide()
+  req(nrow(datos_wide) > 0)
+
+  datos_wide
+}, caption = "Datos de empleo por región (todas las regiones del año seleccionado)")
+```
+
+### Atributos estandarizados
+
+```{r tabla-atributos-estandarizados}
+# Imprimimos las variables estandarizadas (se le resta la media y
+# se divide por la desviación típica)
+# Para que funcione, todas las columnas de la tabla deben ser numéricas y
+# sin NA. Por ello, para que la columna region_name con el nombre de la región
+# no genere errores tenemos que usar la función column_to_rownames para
+# que la use como título de las filas y las deje fuera del cálculo
+renderTable({
+  datos_wide <- datos_atributos_wide()
+  req(nrow(datos_wide) > 0)
+
+  tb <- datos_wide %>%
+    column_to_rownames(var = "region_name") %>%
+    scale() %>%
+    as_tibble() %>%
+    mutate(region_name = datos_wide$region_name) %>%
+    relocate(region_name)
+
+  tb
+}, caption = "Atributos estandarizados (media 0, desviación típica 1)")
+```
+
+### Matriz de Correlación
+
+```{r matriz-correlacion-atributos}
+renderPlotly({
+  datos_wide <- datos_atributos_wide()
+  req(nrow(datos_wide) > 5)
+
+  # Calcular correlación
+  datos_numericos <- datos_wide %>% select(-region_name)
+  cor_matrix <- cor(datos_numericos, use = "complete.obs")
+
+  # Graficar usando función de utilidades (sin valores en celdas, solo tooltips)
+  plot_correlation(cor_matrix, show_values = FALSE)
+})
+```
+
+### Componentes Principales (PCA)
+
+```{r pca-preparacion}
+# Calcular PCA (reactive para reutilizar)
+pca_data <- reactive({
+  datos_wide <- datos_atributos_wide()
+  req(nrow(datos_wide) > 5)
+
+  # Preparar datos para PCA
+  datos_pca <- datos_wide %>%
+    column_to_rownames(var = "region_name")
+
+  # Calcular PCA
+  pca <- prcomp(datos_pca, scale. = TRUE)
+
+  return(list(pca = pca, regiones = datos_wide$region_name))
+})
+
+# Tabla con componentes principales
+renderTable({
+  pca_result <- pca_data()
+  req(pca_result)
+
+  pca_result$pca$x %>%
+    as_tibble() %>%
+    mutate(region_name = pca_result$regiones) %>%
+    relocate(region_name)
+}, caption = "Posición de cada región en las dimensiones principales (todas las regiones)")
+```
+
+### Pesos combinación lineal PCA
+
+```{r pesos-pca}
+# Imprimimos los pesos (coeficientes) usados para calcular los PC
+# a partir de las variables originales.
+renderTable({
+  pca_result <- pca_data()
+  req(pca_result)
+
+  pca <- pca_result$pca
+
+  as_tibble(pca$rotation, rownames = "variable")
+}, caption = "Coeficientes de las combinaciones lineales que forman cada componente principal")
+```
+
+### Varianza Explicada
+
+```{r varianza-pca-atributos}
+renderPlotly({
+  pca_result <- pca_data()
+  req(pca_result)
+
+  pca <- pca_result$pca
+
+  # Varianza explicada
+  var_explicada <- tibble(
+    PC = paste0("PC", 1:length(pca$sdev)),
+    Varianza = (pca$sdev^2 / sum(pca$sdev^2)) * 100
+  ) %>%
+    mutate(PC = fct_inorder(PC))
+
+  # Gráfico de barras
+  p <- var_explicada %>%
+    ggplot(aes(x = PC, y = Varianza)) +
+    geom_col(fill = "#3498DB", alpha = 0.8) +
+    geom_text(aes(label = paste0(round(Varianza, 1), "%")),
+              vjust = -0.5, size = 3) +
+    labs(
+      title = "Información capturada por cada dimensión principal",
+      subtitle = "Porcentaje del total de variación explicado",
+      x = "Dimensión Principal",
+      y = "% de Información Capturada"
+    ) +
+    theme_minimal()
+
+  ggplotly(p)
+})
+```
+
+### Visualización PCA
+
+```{r pca-selectores}
+# Insertamos los selectores para elegir las dimensiones principales a visualizar
+tags$div(
+  style = "display:flex; gap:20px; align-items:center; flex-wrap:wrap;",
+  tags$div(
+    style="display:flex; align-items:center; gap:6px; min-width:200px;",
+    tags$label("Dimensión eje horizontal", style="margin-bottom:0; white-space:nowrap;"),
+    shiny::numericInput(
+      "PCx",
+      label = NULL,
+      value = 1,
+      min = 1,
+      max = 10,
+      step = 1,
+      width = "80px"
+    )
+  ),
+  tags$div(
+    style="display:flex; align-items:center; gap:6px; min-width:200px;",
+    tags$label("Dimensión eje vertical", style="margin-bottom:0; white-space:nowrap;"),
+    shiny::numericInput(
+      "PCy",
+      label = NULL,
+      value = 2,
+      min = 1,
+      max = 10,
+      step = 1,
+      width = "80px"
+    )
+  )
+)
+```
+
+```{r pca-visualization}
+# Dibujamos el diagrama de dispersión con las PC seleccionadas
+# Usando highcharter como en el ejemplo de conceptos
+highcharter::renderHighchart({
+  pca_result <- pca_data()
+  req(pca_result, input$PCx, input$PCy)
+
+  pca <- pca_result$pca
+
+  # Usar hchart que dibuja automáticamente puntos y vectores
+  hchart(pca, choices = c(input$PCx, input$PCy)) %>%
+    hc_tooltip(
+      useHTML = TRUE,
+      headerFormat = "{point.key}<br>"
+    )
+})
+```
+
+# Comparativa de Atributos {data-icon="fa-exchange"}
+
+Column {.sidebar data-width=250}
+-----------------------------------------------------------------------
+
+```{r filtros-comparativa}
+# Selectores para comparativa de atributos con transformaciones
+
+# Año para el análisis
+selectInput(
+  "year_comparativa",
+  "Año para análisis:",
+  choices = years_available,
+  selected = max(years_available),
+  multiple = FALSE
+)
+
+selectInput(
+  "nivel_geografico_comparativa",
+  "Nivel geográfico:",
+  choices = c("NUTS 0" = "0",
+              "NUTS 1" = "1",
+              "NUTS 2" = "2"),
+  selected = "0"
+)
+
+hr()
+
+# Selectores dinámicos para atributos
+uiOutput("selector_comparativa_x")
+uiOutput("selector_comparativa_y")
+
+hr()
+
+# Selectores de transformaciones
+selectInput(
+  "x_scale",
+  label = "Transformación para Atributo 1:",
+  choices = c("Sin transformación" = "none",
+              "Raíz cuadrada (valores moderados)" = "sqrt",
+              "Logaritmo (reduce dispersión)" = "log"),
+  selected = "log"  # Preseleccionado log
+)
+
+selectInput(
+  "y_scale",
+  label = "Transformación para Atributo 2:",
+  choices = c("Sin transformación" = "none",
+              "Logaritmo (reduce dispersión)" = "log",
+              "Yeo-Johnson (normalización automática)" = "YeoJohnson"),
+  selected = "YeoJohnson"  # Preseleccionado YeoJohnson
+)
+```
+
+```{r prep-datos-comparativa}
+# Preparar datos para comparativa (reutilizar datos de análisis de atributos)
+datos_comparativa_wide <- reactive({
+  # Preparar datos de empleo con nombres legibles
+  resultado <- datos_combinados %>%
+    filter(
+      NUTS == input$nivel_geografico_comparativa,
+      year == input$year_comparativa,
+      sex %in% c("M", "F"),
+      !is.na(tasa_empleo)
+    ) %>%
+    mutate(atributo = crear_nombre_atributo("empleo", sex, age)) %>%
+    select(region_name, atributo, tasa_empleo) %>%
+    distinct(region_name, atributo, .keep_all = TRUE) %>%
+    pivot_wider(names_from = atributo, values_from = tasa_empleo) %>%
+    filter(!is.na(region_name)) %>%
+    na.omit()
+
+  return(resultado)
+})
+
+# Generar selectores dinámicamente
+output$selector_comparativa_x <- renderUI({
+  datos_wide <- datos_comparativa_wide()
+  req(nrow(datos_wide) > 0)
+
+  atributos <- names(datos_wide)[-1]
+
+  selectInput(
+    "comparativa_x",
+    "Atributo 1 (eje X):",
+    choices = atributos,
+    selected = atributos[1]
+  )
+})
+
+output$selector_comparativa_y <- renderUI({
+  datos_wide <- datos_comparativa_wide()
+  req(nrow(datos_wide) > 0)
+
+  atributos <- names(datos_wide)[-1]
+
+  selectInput(
+    "comparativa_y",
+    "Atributo 2 (eje Y):",
+    choices = atributos,
+    selected = if(length(atributos) > 1) atributos[2] else atributos[1]
+  )
+})
+
+# Función reactive que procesa los atributos con transformaciones
+inputs_processing_comparativa <- reactive({
+  datos_wide <- datos_comparativa_wide()
+  req(nrow(datos_wide) > 0, input$comparativa_x, input$comparativa_y)
+
+  tb <- datos_wide %>%
+    select(country = region_name, x = input$comparativa_x, y = input$comparativa_y) %>%
+    na.omit()
+
+  # Aplicar transformaciones al atributo X
+  if(input$x_scale == "sqrt") tb$x <- sign(tb$x) * sqrt(abs(tb$x))
+  if(input$x_scale == "log") tb$x <- sign(tb$x) * log(abs(tb$x) + 1)
+
+  # Aplicar transformaciones al atributo Y
+  if(input$y_scale == "log") tb$y <- sign(tb$y) * log(abs(tb$y) + 1)
+
+  lambda <- 1
+  if(input$y_scale == "YeoJohnson"){
+    lambda <- optimize.yeojohnson.R2(tb$x, tb$y)
+    tb$y <- yeo.johnson(tb$y, lambda)
+  }
+
+  # Calcular regresión lineal después del escalado
+  fit <- lm(y ~ x, data = tb)
+
+  # Devolver lista con todo lo calculado
+  return(list(tb = tb, fit = fit, lambda = lambda))
+})
+```
+
+###
+
+```{r comparativa-stats}
+# Mostrar estadísticas de regresión
+shiny::renderUI({
+  result <- inputs_processing_comparativa()
+  req(result)
+
+  tb <- result$tb
+  fit <- result$fit
+  lambda <- result$lambda
+
+  text <- paste(
+    "<strong>ANÁLISIS DE RELACIÓN ENTRE ATRIBUTOS</strong><br>",
+    "<small>Ajuste mediante regresión lineal (línea recta que mejor explica la relación)</small><br><br>",
+    "<strong>INDICADORES DE LA RELACIÓN</strong><br>",
+    "<strong>Correlación:</strong>", round(cor(tb$x, tb$y), 3),
+    "<small>(de -1 a 1: cuán relacionados están los atributos)</small><br>",
+    "<strong>Pendiente:</strong>", formatC(fit$coefficients[2], format = "f", digits = 3),
+    "<small>(cambio en Y por cada unidad de X)</small><br>",
+    "<strong>Intercepto:</strong>", formatC(fit$coefficients[1], format = "f", digits = 3),
+    "<small>(valor base de Y cuando X es cero)</small>"
+  )
+
+  if(input$y_scale == "YeoJohnson"){
+    text <- paste(text, "<br><strong>Parámetro Lambda:</strong>", formatC(lambda, format = "f", digits = 3),
+                  "<small>(ajuste óptimo de la transformación)</small>")
+  }
+
+  text <- paste(text,
+    "<br><strong>Error promedio (RMSE):</strong>", formatC(summary(fit)$sigma, format = "f", digits = 3),
+    "<small>(desviación típica de las predicciones)</small><br>",
+    "<strong>Calidad del ajuste (R²):</strong>", round(summary(fit)$r.squared, 3),
+    "<small>(de 0 a 1: cuánto explica el modelo, siendo 1 perfecto)</small>"
+  )
+
+  HTML(text)
+})
+```
+
+Column
+-----------------------------------------------------------------------
+
+
+###
+
+```{r comparativa-plot}
+# Gráfico de dispersión con regresión
+renderPlotly({
+  result <- inputs_processing_comparativa()
+  req(result)
+
+  tb <- result$tb
+
+  # Preparar etiquetas legibles para los ejes
+  etiqueta_x <- paste(input$comparativa_x, "-", traducir_transformacion(input$x_scale))
+  etiqueta_y <- paste(input$comparativa_y, "-", traducir_transformacion(input$y_scale))
+
+  p <- tb %>%
+    ggplot(aes(x = x, y = y, label = country)) +
+    geom_point(size = 3, alpha = 0.6, color = "#2E86AB") +
+    geom_smooth(method = lm, se = FALSE, color = "#E63946") +
+    labs(
+      title = "Comparación de Atributos con Transformaciones",
+      x = etiqueta_x,
+      y = etiqueta_y
+    ) +
+    theme_minimal()
+
+  ggplotly(p)
+})
+```
+
+Column {data-width=300}
+-----------------------------------------------------------------------
+
+```{r tabla-comparativa}
+### Valores de atributos seleccionados
+renderTable({
+  result <- inputs_processing_comparativa()
+  req(result)
+
+  tb <- result$tb
+
+  # Preparar tabla con nombres originales de atributos
+  tb %>%
+    arrange(desc(x)) %>%
+    select(country, x, y) %>%
+    rename(
+      País = country,
+      !!input$comparativa_x := x,
+      !!input$comparativa_y := y
+    ) %>%
+    mutate(across(where(is.numeric), ~round(., 2)))
+  })
+```
+
+
+
+# Predicciones {data-icon="fa-line-chart"}
+
+Column {.sidebar data-width=260}
+-----------------------------------------------------------------------
+
+### Configuración de Predicciones
+
+```{r filtros-arima}
+selectInput(
+  "nivel_geografico_arima",
+  "Nivel geográfico:",
+  choices = c("NUTS 0" = "0",
+              "NUTS 1" = "1",
+              "NUTS 2" = "2"),
+  selected = "0"
+)
+
+uiOutput("selector_regiones_arima")
+
+hr()
+
+selectInput(
+  "sex_arima",
+  "Sexo:",
+  choices = c("Total" = "T", "Mujeres" = "F", "Hombres" = "M"),
+  selected = "T"
+)
+
+selectInput(
+  "age_arima",
+  "Grupo de Edad:",
+  choices = grupos_edad_empleo,
+  selected = "Y15-29"
+)
+
+hr()
+
+sliderInput(
+  "year_inicial_arima",
+  "Año inicial para el análisis:",
+  min = min(years_available),
+  max = max(years_available) - 5,
+  value = 2010,
+  step = 1,
+  sep = ""
+)
+
+numericInput(
+  "periodos_forecast",
+  "Años a predecir hacia el futuro:",
+  value = 5,
+  min = 1,
+  max = 20,
+  step = 1
+)
+
+hr()
+
+selectInput(
+  "arima_params",
+  "Configuración del modelo:",
+  choices = c("Automático (recomendado)" = "auto",
+              "Modelo simple (0/1/0)" = "010",
+              "Modelo con memoria corta (0/1/1)" = "011",
+              "Modelo estándar (1/1/1)" = "111",
+              "Modelo complejo (2/1/2)" = "212",
+              "Diferenciación doble (0/2/0)" = "020",
+              "Modelo avanzado (1/2/1)" = "121",
+              "Modelo muy complejo (2/2/2)" = "222"),
+  selected = "auto"
+)
+```
+
+```{r selector-dinamico-regiones-arima}
+# Renderizar dinámicamente el selector de regiones según el NUTS seleccionado
+output$selector_regiones_arima <- renderUI({
+  # Validar que el input existe
+  req(input$nivel_geografico_arima)
+
+  # Construir lista de regiones según NUTS
+  nivel <- input$nivel_geografico_arima
+
+  # Obtener regiones base según NUTS
+  if (nivel == "0") {
+    regiones_base <- NUTS0.Regions
+  } else if (nivel == "1") {
+    regiones_base <- NUTS1.Regions
+  } else {
+    regiones_base <- NUTS2.Regions
+  }
+
+  # Agregar regiones especiales solo para Predicciones
+  if (nivel == "0") {
+    # NUTS 0: agregar EU27 y Canarias al inicio (si no están ya)
+    regiones <- unique(c("EU27", "Canarias", regiones_base))
+    selected_default <- c("EU27", "Spain")
+  } else if (nivel == "1") {
+    # NUTS 1: agregar EU27 y Spain al inicio (si no están ya)
+    regiones <- unique(c("EU27", "Spain", regiones_base))
+    selected_default <- c("EU27", "Spain")
+  } else {
+    # NUTS 2: agregar EU27 y Spain al inicio (Canarias ya está en NUTS2)
+    regiones <- unique(c("EU27", "Spain", regiones_base))
+    selected_default <- c("Spain", "Canarias")
+  }
+
+  # Mantener selección anterior si es válida en el nuevo nivel
+  current_selection <- input$regiones_arima
+  if (!is.null(current_selection)) {
+    # Filtrar solo las que siguen siendo válidas
+    valid_selection <- intersect(current_selection, regiones)
+    if (length(valid_selection) > 0) {
+      selected_default <- head(valid_selection, 2)  # Máximo 2
+    }
+  }
+
+  selectInput(
+    "regiones_arima",
+    "Seleccionar regiones a comparar (máximo 2):",
+    choices = regiones,
+    selected = selected_default,
+    multiple = TRUE
+  )
+})
+```
+
+###
+
+```{r}
+renderTable({
+  # Validar que haya regiones seleccionadas
+  req(input$regiones_arima)
+
+  # 1. Filtrar y asegurar que no hay duplicados antes de pivotar
+  tb_data <- datos_combinados %>%
+    filter(
+      region_name %in% input$regiones_arima,
+      sex == input$sex_arima,
+      age == input$age_arima,
+      year >= input$year_inicial_arima,
+      !is.na(tasa_empleo)
+    ) %>%
+    select(region_name, year, tasa_empleo) %>%
+    # Paso crucial: Si hay duplicados por año/región, tomamos la media para evitar el error de longitud
+    group_by(region_name, year) %>%
+    summarise(tasa_empleo = mean(tasa_empleo, na.rm = TRUE), .groups = "drop") %>%
+    mutate(tasa_empleo = round(tasa_empleo, 2))
+
+  # 2. Intentar el pivot con gestión de errores
+  tb_final <- tryCatch({
+    tb_data %>%
+      pivot_wider(
+        names_from = region_name,
+        values_from = tasa_empleo
+      ) %>%
+      arrange(desc(year)) %>%
+      mutate(year = as.character(year))
+  }, error = function(e) {
+    # Si falla el pivot por dimensiones, mostramos una versión simplificada
+    tibble(Error = "Error en formato de datos", Detalle = "No se pudo cruzar la información de estas regiones")
+  })
+
+  tb_final
+}, digits = 2, na = "-")
+```
+
+
+
+Column
+-----------------------------------------------------------------------
+
+### Gráfica Región 1
+
+```{r prediccion-arima-1-data, include=FALSE}
+# Reactive para datos de predicción región 1
+forecast_data_1 <- reactive({
+  req(length(input$regiones_arima) >= 1)
+
+  territorio <- input$regiones_arima[1]
+
+  # Preparar serie temporal con tasa de empleo
+  ts <- datos_combinados %>%
+    filter(
+      region_name == territorio,
+      sex == input$sex_arima,
+      age == input$age_arima,
+      !is.na(year),
+      !is.na(tasa_empleo)
+    ) %>%
+    select(year, values = tasa_empleo) %>%
+    distinct()
+
+  # Convertir a tsibble
+  ts <- ts %>%
+    as_tsibble(index = year)
+
+  if (nrow(ts) < 10) {
+    return(plotly_empty() %>%
+      layout(title = list(text = "Se necesitan al menos 10 observaciones",
+                          font = list(color = "red"))))
+  }
+
+  # Configurar modelo ARIMA
+  arima_model <- tryCatch({
+    if (input$arima_params == "auto") {
+      ts %>%
+        filter(year >= input$year_inicial_arima) %>%
+        model(ARIMA(values))
+    } else {
+      p <- as.numeric(substr(input$arima_params, 1, 1))
+      d <- as.numeric(substr(input$arima_params, 2, 2))
+      q <- as.numeric(substr(input$arima_params, 3, 3))
+      ts %>%
+        filter(year >= input$year_inicial_arima) %>%
+        model(ARIMA(values ~ 1 + pdq(p, d, q)))
+    }
+  }, error = function(e) NULL)
+
+  if (is.null(arima_model)) {
+    return(plotly_empty() %>%
+      layout(title = list(text = "Error al entrenar ARIMA",
+                          font = list(color = "red"))))
+  }
+
+  # Realizar predicción
+  forecast_data <- arima_model %>% forecast(h = input$periodos_forecast)
+
+  return(list(ts = ts, forecast = forecast_data, territorio = territorio))
+})
+```
+
+```{r prediccion-arima-1}
+renderPlotly({
+  data <- forecast_data_1()
+  req(data)
+
+  # Usar la función de utilidades.R
+  GraficoDinamicoArima95CI(data$ts, "year", "values", data$forecast,
+                           paste("Predicción ARIMA -", data$territorio))
+})
+```
+
+### Gráfica Región 2
+
+```{r prediccion-arima-2-data, include=FALSE}
+# Reactive para datos de predicción región 2
+forecast_data_2 <- reactive({
+  req(input$regiones_arima)
+  req(length(input$regiones_arima) >= 2)
+
+  territorio <- input$regiones_arima[2]
+
+  # Validar que el territorio no sea NULL o vacío
+  if (is.null(territorio) || territorio == "") {
+    return(NULL)
+  }
+
+  # Preparar serie temporal con tasa de empleo
+  ts <- datos_combinados %>%
+    filter(
+      region_name == territorio,
+      sex == input$sex_arima,
+      age == input$age_arima,
+      !is.na(year),
+      !is.na(tasa_empleo)
+    ) %>%
+    select(year, values = tasa_empleo) %>%
+    distinct()
+
+  # Convertir a tsibble
+  ts <- ts %>%
+    as_tsibble(index = year)
+
+  if (nrow(ts) < 10) {
+    return(plotly_empty() %>%
+      layout(title = list(text = "Se necesitan al menos 10 observaciones",
+                          font = list(color = "red"))))
+  }
+
+  # Configurar modelo ARIMA
+  arima_model <- tryCatch({
+    if (input$arima_params == "auto") {
+      ts %>%
+        filter(year >= input$year_inicial_arima) %>%
+        model(ARIMA(values))
+    } else {
+      p <- as.numeric(substr(input$arima_params, 1, 1))
+      d <- as.numeric(substr(input$arima_params, 2, 2))
+      q <- as.numeric(substr(input$arima_params, 3, 3))
+      ts %>%
+        filter(year >= input$year_inicial_arima) %>%
+        model(ARIMA(values ~ 1 + pdq(p, d, q)))
+    }
+  }, error = function(e) NULL)
+
+  if (is.null(arima_model)) {
+    return(plotly_empty() %>%
+      layout(title = list(text = "Error al entrenar ARIMA",
+                          font = list(color = "red"))))
+  }
+
+  # Realizar predicción
+  forecast_data <- arima_model %>% forecast(h = input$periodos_forecast)
+
+  return(list(ts = ts, forecast = forecast_data, territorio = territorio))
+})
+```
+
+```{r prediccion-arima-2}
+renderPlotly({
+  data <- forecast_data_2()
+  req(data)
+
+  # Usar la función de utilidades.R
+  GraficoDinamicoArima95CI(data$ts, "year", "values", data$forecast,
+                           paste("Predicción ARIMA -", data$territorio))
+})
+```
+

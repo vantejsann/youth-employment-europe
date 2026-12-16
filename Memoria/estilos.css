@@ -1,0 +1,605 @@
+/* ========================================
+   CSS Elegante para Memoria Académica
+   Tasas de empleo juvenil - Vanessa Tejera Santos
+   ======================================== */
+
+/* ========== CONFIGURACIÓN GENERAL ========== */
+@import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@300;400;700&family=Open+Sans:wght@300;400;600;700&family=Fira+Code:wght@400;500&display=swap');
+
+:root {
+  /* Paleta de colores profesional */
+  --color-primary: #2c3e50;
+  --color-secondary: #3498db;
+  --color-accent: #e74c3c;
+  --color-success: #27ae60;
+  --color-warning: #f39c12;
+  --color-light: #ecf0f1;
+  --color-dark: #34495e;
+  --color-text: #2c3e50;
+  --color-text-light: #7f8c8d;
+  --color-border: #bdc3c7;
+  --color-background: #ffffff;
+  --color-background-alt: #f8f9fa;
+  
+  /* Tipografía */
+  --font-serif: 'Merriweather', Georgia, serif;
+  --font-sans: 'Open Sans', 'Segoe UI', Tahoma, sans-serif;
+  --font-mono: 'Fira Code', 'Courier New', monospace;
+  
+  /* Espaciado */
+  --spacing-xs: 0.5rem;
+  --spacing-sm: 1rem;
+  --spacing-md: 1.5rem;
+  --spacing-lg: 2rem;
+  --spacing-xl: 3rem;
+  
+  /* Sombras */
+  --shadow-sm: 0 2px 4px rgba(0,0,0,0.1);
+  --shadow-md: 0 4px 6px rgba(0,0,0,0.1);
+  --shadow-lg: 0 10px 15px rgba(0,0,0,0.1);
+  
+  /* Bordes */
+  --border-radius: 8px;
+  --border-radius-sm: 4px;
+}
+
+/* ========== ESTILOS BASE DEL DOCUMENTO ========== */
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--color-text);
+  background-color: var(--color-background);
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--spacing-lg);
+  counter-reset: section subsection;
+}
+
+/* ========== TIPOGRAFÍA ========== */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--color-primary);
+  margin-top: var(--spacing-xl);
+  margin-bottom: var(--spacing-md);
+  page-break-after: avoid;
+}
+
+h1 {
+  font-size: 2.5rem;
+  border-bottom: 4px solid var(--color-secondary);
+  padding-bottom: var(--spacing-sm);
+  margin-top: var(--spacing-xl);
+  text-align: left;
+}
+
+h2 {
+  font-size: 2rem;
+  border-bottom: 2px solid var(--color-light);
+  padding-bottom: var(--spacing-xs);
+  margin-top: var(--spacing-lg);
+}
+
+h3 {
+  font-size: 1.5rem;
+  color: var(--color-secondary);
+  margin-top: var(--spacing-lg);
+}
+
+h4 {
+  font-size: 1.25rem;
+  color: var(--color-dark);
+  font-weight: 600;
+}
+
+h5 {
+  font-size: 1.1rem;
+  color: var(--color-dark);
+  font-weight: 600;
+}
+
+h6 {
+  font-size: 1rem;
+  color: var(--color-text-light);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ========== ENCABEZADO DEL DOCUMENTO ========== */
+.title {
+  font-size: 3rem;
+  color: var(--color-primary);
+  text-align: center;
+  margin-top: var(--spacing-lg);
+  margin-bottom: var(--spacing-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  border-bottom: none;
+}
+
+.author {
+  font-size: 1.3rem;
+  color: var(--color-text-light);
+  text-align: center;
+  margin-bottom: var(--spacing-xs);
+  font-weight: 400;
+  font-family: var(--font-sans);
+}
+
+.date {
+  font-size: 1rem;
+  color: var(--color-text-light);
+  text-align: center;
+  margin-bottom: var(--spacing-xl);
+  font-style: italic;
+}
+
+/* ========== PÁRRAFOS Y TEXTO ========== */
+p {
+  margin-bottom: var(--spacing-md);
+  text-align: justify;
+  hyphens: auto;
+}
+
+strong, b {
+  font-weight: 600;
+  color: var(--color-dark);
+}
+
+em, i {
+  font-style: italic;
+  color: var(--color-text);
+}
+
+/* ========== LISTAS ========== */
+ul, ol {
+  margin-bottom: var(--spacing-md);
+  padding-left: var(--spacing-lg);
+}
+
+li {
+  margin-bottom: var(--spacing-xs);
+  line-height: 1.6;
+}
+
+ul li::marker {
+  color: var(--color-secondary);
+}
+
+ol li::marker {
+  color: var(--color-secondary);
+  font-weight: 600;
+}
+
+/* ========== ENLACES ========== */
+a {
+  color: var(--color-secondary);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: all 0.3s ease;
+}
+
+a:hover {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+}
+
+a:visited {
+  color: #8e44ad;
+}
+
+/* ========== IMÁGENES ========== */
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: var(--spacing-lg) auto;
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-md);
+}
+
+figure {
+  margin: var(--spacing-lg) 0;
+  text-align: center;
+}
+
+figcaption {
+  font-size: 0.9rem;
+  color: var(--color-text-light);
+  font-style: italic;
+  margin-top: var(--spacing-sm);
+}
+
+/* ========== TABLAS ========== */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--spacing-lg) 0;
+  font-size: 0.95rem;
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  background-color: var(--color-background);
+}
+
+thead {
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
+  color: white;
+}
+
+thead th {
+  padding: var(--spacing-sm) var(--spacing-md);
+  text-align: left;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+}
+
+tbody tr {
+  border-bottom: 1px solid var(--color-light);
+  transition: background-color 0.2s ease;
+}
+
+tbody tr:nth-child(even) {
+  background-color: var(--color-background-alt);
+}
+
+tbody tr:hover {
+  background-color: #e8f4f8;
+}
+
+tbody td {
+  padding: var(--spacing-sm) var(--spacing-md);
+  color: var(--color-text);
+}
+
+/* Tablas kableExtra */
+.table {
+  margin: var(--spacing-lg) auto;
+}
+
+.table-striped tbody tr:nth-of-type(odd) {
+  background-color: var(--color-background-alt);
+}
+
+.table-hover tbody tr:hover {
+  background-color: #e8f4f8;
+}
+
+/* ========== CÓDIGO ========== */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background-color: var(--color-background-alt);
+  color: var(--color-accent);
+  padding: 0.2em 0.4em;
+  border-radius: var(--border-radius-sm);
+  border: 1px solid var(--color-border);
+}
+
+pre {
+  background-color: #282c34;
+  color: #abb2bf;
+  padding: var(--spacing-md);
+  border-radius: var(--border-radius);
+  overflow-x: auto;
+  margin: var(--spacing-lg) 0;
+  box-shadow: var(--shadow-sm);
+  border-left: 4px solid var(--color-secondary);
+}
+
+pre code {
+  background-color: transparent;
+  color: inherit;
+  padding: 0;
+  border: none;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* ========== BLOQUES DE CITAS ========== */
+blockquote {
+  margin: var(--spacing-lg) 0;
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-left: 5px solid var(--color-secondary);
+  background-color: var(--color-background-alt);
+  font-style: italic;
+  color: var(--color-dark);
+  border-radius: 0 var(--border-radius) var(--border-radius) 0;
+  box-shadow: var(--shadow-sm);
+}
+
+blockquote p {
+  margin-bottom: var(--spacing-sm);
+}
+
+blockquote cite {
+  display: block;
+  text-align: right;
+  font-size: 0.9rem;
+  color: var(--color-text-light);
+  margin-top: var(--spacing-sm);
+}
+
+/* ========== DIVISORES ========== */
+hr {
+  border: none;
+  border-top: 2px solid var(--color-light);
+  margin: var(--spacing-xl) 0;
+}
+
+/* ========== CAJAS DESTACADAS ========== */
+.alert, .note, .warning, .info {
+  padding: var(--spacing-md);
+  margin: var(--spacing-lg) 0;
+  border-radius: var(--border-radius);
+  border-left: 5px solid;
+  box-shadow: var(--shadow-sm);
+}
+
+.alert {
+  background-color: #fff5f5;
+  border-left-color: var(--color-accent);
+  color: #c53030;
+}
+
+.note {
+  background-color: #f0f9ff;
+  border-left-color: var(--color-secondary);
+  color: #1e40af;
+}
+
+.warning {
+  background-color: #fffbeb;
+  border-left-color: var(--color-warning);
+  color: #92400e;
+}
+
+.info {
+  background-color: #f0fdf4;
+  border-left-color: var(--color-success);
+  color: #166534;
+}
+
+/* ========== GRÁFICOS Y VISUALIZACIONES ========== */
+.plotly, .highchart, .leaflet {
+  margin: var(--spacing-lg) 0;
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+/* ========== TABLAS INTERACTIVAS (DT) ========== */
+.dataTables_wrapper {
+  margin: var(--spacing-lg) 0;
+  font-family: var(--font-sans);
+}
+
+.dataTables_wrapper .dataTables_length,
+.dataTables_wrapper .dataTables_filter {
+  margin-bottom: var(--spacing-sm);
+}
+
+.dataTables_wrapper .dataTables_filter input {
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  padding: var(--spacing-xs);
+  margin-left: var(--spacing-xs);
+}
+
+.dataTables_wrapper .dataTables_paginate {
+  margin-top: var(--spacing-sm);
+}
+
+/* ========== TABLA DE CONTENIDOS ========== */
+#TOC {
+  background-color: var(--color-background-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius);
+  padding: var(--spacing-lg);
+  margin: var(--spacing-xl) 0;
+  box-shadow: var(--shadow-sm);
+}
+
+#TOC ul {
+  list-style-type: none;
+  padding-left: var(--spacing-md);
+}
+
+#TOC > ul {
+  padding-left: 0;
+}
+
+#TOC li {
+  margin-bottom: var(--spacing-xs);
+}
+
+#TOC a {
+  color: var(--color-dark);
+  border-bottom: none;
+  transition: color 0.2s ease;
+}
+
+#TOC a:hover {
+  color: var(--color-secondary);
+}
+
+/* ========== NUMERACIÓN DE SECCIONES ========== */
+body.numbered h1 {
+  counter-reset: subsection;
+}
+
+body.numbered h1::before {
+  counter-increment: section;
+  content: counter(section) ". ";
+  color: var(--color-secondary);
+}
+
+body.numbered h2::before {
+  counter-increment: subsection;
+  content: counter(section) "." counter(subsection) " ";
+  color: var(--color-secondary);
+}
+
+/* ========== RESPONSIVE DESIGN ========== */
+@media screen and (max-width: 768px) {
+  body {
+    padding: var(--spacing-md);
+    font-size: 0.95rem;
+  }
+  
+  .title {
+    font-size: 2rem;
+  }
+  
+  h1 {
+    font-size: 1.8rem;
+  }
+  
+  h2 {
+    font-size: 1.5rem;
+  }
+  
+  h3 {
+    font-size: 1.25rem;
+  }
+  
+  table {
+    font-size: 0.85rem;
+  }
+  
+  thead th, tbody td {
+    padding: var(--spacing-xs) var(--spacing-sm);
+  }
+  
+  pre {
+    font-size: 0.8rem;
+    padding: var(--spacing-sm);
+  }
+}
+
+/* ========== IMPRESIÓN ========== */
+@media print {
+  body {
+    font-size: 11pt;
+    line-height: 1.5;
+    color: black;
+    background: white;
+    max-width: 100%;
+    padding: 0;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+    color: black;
+  }
+  
+  img {
+    max-width: 100%;
+    page-break-inside: avoid;
+  }
+  
+  table {
+    page-break-inside: avoid;
+  }
+  
+  a {
+    color: black;
+    text-decoration: underline;
+  }
+  
+  pre {
+    border: 1px solid #ccc;
+    page-break-inside: avoid;
+  }
+  
+  .no-print {
+    display: none;
+  }
+}
+
+/* ========== UTILIDADES ========== */
+.text-center {
+  text-align: center;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.text-left {
+  text-align: left;
+}
+
+.mt-1 { margin-top: var(--spacing-sm); }
+.mt-2 { margin-top: var(--spacing-md); }
+.mt-3 { margin-top: var(--spacing-lg); }
+.mt-4 { margin-top: var(--spacing-xl); }
+
+.mb-1 { margin-bottom: var(--spacing-sm); }
+.mb-2 { margin-bottom: var(--spacing-md); }
+.mb-3 { margin-bottom: var(--spacing-lg); }
+.mb-4 { margin-bottom: var(--spacing-xl); }
+
+/* ========== ANIMACIONES SUTILES ========== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+h1, h2, h3 {
+  animation: fadeIn 0.5s ease-out;
+}
+
+/* ========== MEJORAS PARA CHUNKS DE R ========== */
+.sourceCode {
+  background-color: #282c34;
+  border-radius: var(--border-radius);
+  padding: var(--spacing-md);
+  margin: var(--spacing-lg) 0;
+  overflow-x: auto;
+}
+
+.chunk-output {
+  background-color: var(--color-background-alt);
+  border-left: 4px solid var(--color-success);
+  padding: var(--spacing-md);
+  margin: var(--spacing-md) 0;
+  border-radius: var(--border-radius);
+}
+
+/* ========== ESTILOS PARA FOOTNOTES ========== */
+.footnotes {
+  margin-top: var(--spacing-xl);
+  padding-top: var(--spacing-lg);
+  border-top: 2px solid var(--color-light);
+  font-size: 0.9rem;
+  color: var(--color-text-light);
+}
+
+.footnotes ol {
+  padding-left: var(--spacing-lg);
+}
+
+/* ========== SCROLL SUAVE ========== */
+html {
+  scroll-padding-top: var(--spacing-lg);
+}
+
+/* ========== FIN DEL CSS ========== */
